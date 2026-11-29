@@ -1,229 +1,84 @@
 <div align="center">
-  <img src="img/mascote.png" alt="Mascote da Levo Auto" width="230">
+  <img src="img/mascote.png" alt="Mascote LEVO AUTO" width="150">
 
   # LEVO AUTO
 
-  **Automação operacional para vale-pedágio e emissão de CT-e**
+  **Ferramentas de consulta e automação para operações de transporte**
 
-  Uma extensão Chrome que transforma XMLs de NF-e em um fluxo integrado entre
-  REPOM e Simples CTE, reduzindo tarefas repetitivas e mantendo os dados da
-  operação organizados em um único lugar.
-
-  `Chrome` &nbsp; `Manifest V3` &nbsp; `JavaScript` &nbsp; `Automação operacional`
+  O repositório reúne três extensões Chrome independentes: a automação principal
+  do REPOM e Simples CTE, a busca de produtores e KM, e a emissão isolada de
+  vale-pedágio no REPOM.
 </div>
 
 ---
 
-## Visão geral
+## Extensões do projeto
 
-O LEVO AUTO lê os XMLs de NF-e selecionados pelo usuário, identifica os dados
-da viagem e conduz o processo desde a preparação do vale-pedágio até o início
-do CT-e.
+| Extensão | Pasta | Para que serve |
+|---|---|---|
+| **LEVO AUTO** | [`extensao-levo-auto/`](extensao-levo-auto/README.md) | Prepara a operação no REPOM e conduz o fluxo de emissão do CT-e no Simples CTE. |
+| **Busca de Produtores** | [`extensão-integrados/`](extensão-integrados/README.md) | Pesquisa produtores e exibe município, coordenadas e distância cadastrada. |
+| **Auto-Pedágio REPOM** | [`extensão-auto-pedagio/`](extensão-auto-pedagio/README.md) | Emite vale-pedágio no REPOM sem iniciar ou preencher o CT-e. |
 
-```text
-XMLs de NF-e  ->  validação e agrupamento  ->  REPOM  ->  Simples CTE
-```
-
-O projeto também inclui a extensão auxiliar **Busca de Produtores**, usada para
-consultar produtores e distâncias a partir da mesma base compartilhada.
-
-A pasta `auto-pedagio/` contém uma extensão separada para emitir apenas o
-vale-pedágio no REPOM. Ela aceita XMLs ou números de NF-e informados
-manualmente; a extensão principal continua responsável pelo fluxo do CTe.
-
-## Serviços integrados
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="img/repom.jpg" alt="Logo REPOM" width="150"><br>
-      <strong>REPOM</strong>
-    </td>
-    <td align="center" width="50%">
-      <img src="img/simples-cte.png" alt="Logo Simples CTE" width="150"><br>
-      <strong>Simples CTE</strong>
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      No fluxo do LEVO AUTO, o REPOM é responsável pela emissão do
-      vale-pedágio. A extensão reutiliza uma aba do sistema, realiza o login de
-      acordo com a empresa emissora, preenche a viagem e captura o número do
-      pedágio, o meio de pagamento, o valor e a empresa utilizada.
-    </td>
-    <td valign="top">
-      O Simples CTE recebe os dados preparados pela extensão para iniciar a
-      emissão do CT-e. O LEVO AUTO seleciona a transportadora, envia as chaves
-      das NF-e por grupo de produtor e preenche informações de frete e
-      vale-pedágio obtidas durante a operação.
-    </td>
-  </tr>
-</table>
-
-> As marcas REPOM e Simples CTE pertencem aos seus respectivos titulares. Elas
-> são exibidas aqui apenas para identificar os sistemas integrados ao projeto.
-
-## Principais recursos
-
-- Leitura de vários XMLs de NF-e em uma única operação.
-- Extração de placa, produtor, município, notas, chaves de acesso, peso e valor.
-- Validação para impedir a mistura de notas de caminhões diferentes.
-- Agrupamento por produtor para evitar CT-e globalizado indevido.
-- Cálculo do destino e da distância de pedágio pela nota mais distante.
-- Validação da placa na base local de caminhões.
-- Login e preenchimento automatizados no REPOM.
-- Captura e histórico local dos pedágios emitidos, separados por usuário.
-- Preparação do CT-e no Simples CTE por grupo de produtor.
-- Preenchimento da calculadora de frete mínimo com os dados da viagem.
-- Reutilização das abas dos serviços para manter o fluxo mais organizado.
-
-## Fluxo operacional
-
-1. Abra o LEVO AUTO e entre com seu usuário.
-2. Selecione um ou mais XMLs de NF-e.
-3. Confira a placa, a cidade, a nota inicial, a quantidade e os grupos de produtores.
-4. Para viagens com pedágio, clique em **Fazer REPOM**.
-5. Aguarde a emissão e confira os dados capturados no painel da extensão.
-6. Clique em **Fazer CTE**.
-7. No Simples CTE, revise as chaves e os dados preenchidos para concluir o CT-e.
-
-## Estrutura do projeto
-
-```text
-pedagio-auto/
-|-- dados-compartilhados/             Base de produtores e quilometragens
-|-- extensao-levo-auto/               Extensão principal
-|   |-- app/                          Interface local da extensão
-|   |-- app/services/                 XML, sessão, storage, dados e lançadores
-|   |-- automation/                   Engine e rotinas de automação do REPOM
-|   |-- content/repom/                Integração com as páginas do REPOM
-|   |-- content/simples-cte/          Integração com o Simples CTE
-|   |-- data/                         Caminhões e configurações locais
-|   |-- icon/                         Ícones da extensão
-|   |-- shared/                       Constantes, formatadores e helpers
-|   |-- background.js                 Service worker
-|   |-- content.js                    Roteador dos content scripts
-|   `-- manifest.json                 Manifest V3
-|-- extensão-chrome-integrados/       Busca auxiliar de produtores e KM
-|-- auto-pedagio/                     Extensão independente para emissão REPOM
-|-- img/                              Mascote e logos usadas neste README
-`-- README.md
-```
+Cada extensão pode ser carregada e usada separadamente. A busca auxiliar não é
+necessária para executar as outras duas.
 
 ## Instalação no Chrome
 
-### 1. Configure os usuários locais
+Repita estes passos para cada extensão que quiser usar:
 
-Crie o arquivo `extensao-levo-auto/data/users.json` com base em
-`extensao-levo-auto/data/users.example.json` e preencha as credenciais locais.
+1. Abra `chrome://extensions`.
+2. Ative **Modo do desenvolvedor**.
+3. Clique em **Carregar sem compactação**.
+4. Selecione a pasta da extensão, por exemplo `extensao-levo-auto`.
+5. Recarregue a extensão nessa página depois de atualizar seus arquivos.
 
-Exemplo da estrutura:
+As instruções específicas, configurações e limitações estão no README de cada
+extensão, nos links da tabela acima.
 
-```json
-[
-  {
-    "nome": "usuario",
-    "senha": "senha-da-extensao",
-    "login_repom_plusval": "login-repom-plusval",
-    "senha_repom_plusval": "senha-repom-plusval",
-    "login_repom_pluma": "login-repom-pluma",
-    "senha_repom_pluma": "senha-repom-pluma",
-    "is_admin": false
-  }
-]
-```
-
-> `users.json` contém credenciais reais e está no `.gitignore`. Nunca envie
-> esse arquivo para o repositório.
-
-### 2. Configure a base compartilhada
-
-A extensão principal e a busca auxiliar usam a mesma fonte oficial de
-quilometragem:
+## Estrutura do repositório
 
 ```text
-dados-compartilhados/produtores-km.json
+levo-auto-main/
+├── extensao-levo-auto/       # REPOM + Simples CTE
+├── extensão-integrados/      # Pesquisa auxiliar de produtores e KM
+├── extensão-auto-pedagio/    # Emissão independente no REPOM
+├── img/                      # Imagens usadas nesta documentação
+└── README.md
 ```
 
-Como a leitura usa uma URL local `file://`, ajuste a constante
-`URL_PRODUTORES_COMPARTILHADOS` nestes arquivos:
+As bases operacionais ficam dentro das respectivas extensões. No estado atual,
+`produtores-km.json` existe separadamente em cada uma das três pastas; alterações
+em uma cópia não atualizam as outras automaticamente. A extensão de busca
+auxiliar ainda tem o endereço de uma base `file://` configurado em
+`extensão-integrados/popup.js`; confira o README dela para ajustar o caminho no
+computador em que será instalada.
 
-- `extensao-levo-auto/app/services/data-service.js`
-- `extensão-chrome-integrados/popup.js`
+## Cuidados com dados locais
 
-Os dois caminhos devem apontar para o mesmo arquivo. Exemplo para um projeto em
-`C:\Projetos\pedagio-auto`:
+- `extensao-levo-auto/data/users.json` contém usuários e credenciais locais.
+  Não compartilhe nem publique esse arquivo.
+- As credenciais de acesso automático ao REPOM da extensão Auto-Pedágio são
+  armazenadas no `chrome.storage.local` do perfil do navegador.
+- Caminhões e produtores são cadastros operacionais. Revise as bases locais ao
+  atualizar veículos, motoristas, empresas ou distâncias.
+- A automação depende dos formulários e seletores atuais do REPOM e do Simples
+  CTE. Mudanças nesses sites podem exigir atualizações no código.
 
-```js
-const URL_PRODUTORES_COMPARTILHADOS =
-  "file:///C:/Projetos/pedagio-auto/dados-compartilhados/produtores-km.json";
+## Fluxos em uma linha
+
+```text
+LEVO AUTO: XMLs NF-e -> agrupamento e validação -> REPOM -> Simples CTE
+Auto-Pedágio: XMLs ou números de NF-e -> dados da viagem -> REPOM
+Busca de Produtores: nome pesquisado -> produtor, município e KM
 ```
 
-Use barras `/`, mantenha `file:///` no início e não use o caminho do Windows
-com barras invertidas diretamente no JavaScript.
-
-A extensão independente `auto-pedagio` usa uma cópia própria em
-`auto-pedagio/data/produtores-km.json`; ela não precisa de acesso a arquivos
-locais nem sincroniza alterações automaticamente.
-
-### 3. Carregue as extensões
-
-1. Acesse `chrome://extensions`.
-2. Ative o **Modo do desenvolvedor**.
-3. Clique em **Carregar sem compactação**.
-4. Selecione a pasta `extensao-levo-auto`.
-5. Se usar a busca auxiliar, repita o processo com `extensão-chrome-integrados`.
-6. Para emitir somente vale-pedágio, carregue também `auto-pedagio`.
-7. Abra os detalhes das extensões principal e de busca e habilite **Permitir acesso a URLs de arquivo**.
-8. Recarregue as extensões depois de alterar manifests ou arquivos JavaScript.
-
-Veja [`auto-pedagio/README.md`](auto-pedagio/README.md) para as instruções da extensão independente.
-
-## Bases locais
-
-| Arquivo | Finalidade | Versionado |
-|---|---|:---:|
-| `extensao-levo-auto/data/caminhoes.json` | Placas, motoristas e transportadoras | Sim |
-| `dados-compartilhados/produtores-km.json` | Produtores e distâncias compartilhados | Sim |
-| `auto-pedagio/data/produtores-km.json` | Cópia local usada pela extensão Auto-Pedágio | Sim |
-| `auto-pedagio/data/caminhoes.json` | Veículos usados pela extensão Auto-Pedágio | Sim |
-| `extensao-levo-auto/data/users.example.json` | Modelo da configuração de usuários | Sim |
-| `extensao-levo-auto/data/users.json` | Usuários e credenciais reais | Não |
-
-## Checklist de configuração
-
-- [ ] O arquivo `dados-compartilhados/produtores-km.json` existe.
-- [ ] As duas constantes apontam para a mesma URL `file:///`.
-- [ ] O arquivo local `extensao-levo-auto/data/users.json` foi criado.
-- [ ] O acesso a URLs de arquivo está habilitado na extensão principal e na busca auxiliar.
-- [ ] Cada extensão foi carregada a partir de sua própria pasta.
-- [ ] As extensões foram recarregadas depois das configurações.
-
-## Observações importantes
-
-- A distância usada no pagamento e no pedágio corresponde ao trajeto de ida.
-- Notas de produtores diferentes são separadas em grupos antes do envio ao Simples CTE.
-- A importação é bloqueada quando os XMLs selecionados possuem placas diferentes.
-- O histórico de pedágios fica no `chrome.storage.local`, separado por usuário.
-- A automação depende da estrutura atual das páginas do REPOM e do Simples CTE.
-  Alterações nesses sistemas podem exigir a atualização dos seletores.
-- Revise os dados preenchidos antes de concluir qualquer emissão nos serviços integrados.
-
-## Validação local
-
-Para verificar a sintaxe de todos os scripts JavaScript da extensão principal:
-
-```powershell
-Get-ChildItem -Path "extensao-levo-auto" -Recurse -Filter *.js | ForEach-Object {
-  node --check $_.FullName
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-}
-```
+O Auto-Pedágio é independente e não gera CT-e. O CT-e permanece no fluxo da
+extensão LEVO AUTO.
 
 ---
 
 <div align="center">
-  <img src="img/mascote.png" alt="Mascote da Levo Auto" width="90"><br>
   <strong>LEVO AUTO</strong><br>
-  Menos repetição no processo. Mais foco na operação.
+  Ferramentas de apoio à operação de transporte.
 </div>

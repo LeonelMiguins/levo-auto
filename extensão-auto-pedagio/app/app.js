@@ -26,9 +26,7 @@ async function iniciar() {
     estado.produtoresKm = Array.isArray(baseProdutores) ? baseProdutores : (baseProdutores.produtores || []);
     preencherDatalistCaminhoes();
     adicionarListeners();
-    await carregarConfiguracao();
     await restaurarEstado();
-    chrome.storage.onChanged.addListener(atualizarComStorage);
     atualizarBotao();
 }
 
@@ -42,7 +40,6 @@ function adicionarListeners() {
     $("#xmlInput").addEventListener("change", importarXmls);
     $("#btnRepom").addEventListener("click", iniciarEmissao);
     $("#btnLimpar").addEventListener("click", limparFormulario);
-    $("#btnSalvarCredenciais").addEventListener("click", salvarConfiguracao);
     Object.values(campos).forEach((campo) => campo.addEventListener("input", atualizarBotao));
     Object.values(campos).forEach((campo) => campo.addEventListener("change", atualizarBotao));
 }
@@ -70,7 +67,7 @@ async function importarXmls(event) {
         const caminhao = encontrarCaminhao(placas[0]);
         campos.placa.value = caminhao?.placa || placas[0] || "";
         campos.cidade.value = destino?.nf?.municipio || "";
-        campos.notas.value = estado.nfs.map((nf) => nf.numero).filter(Boolean).join("\n");
+        campos.notas.value = estado.nfs.map((nf) => nf.numero).filter(Boolean).join(", ");
         const empresa = inferirEmpresa(destino?.nf?.emitente || estado.nfs[0]?.emitente);
         campos.empresa.value = empresa === "PLUMA" || empresa === "PLUSVAL" ? empresa : "";
         estado.servico = {
@@ -230,26 +227,6 @@ async function limparFormulario() {
     setStatus("Viagem limpa. Importe XMLs ou preencha os dados manualmente.", "");
 }
 
-async function carregarConfiguracao() {
-    const storage = await chrome.storage.local.get(STORAGE_KEYS.configuracaoRepom);
-    const config = storage[STORAGE_KEYS.configuracaoRepom] || {};
-    $("#loginPlusval").value = config.credenciais?.plusval?.login || "";
-    $("#senhaPlusval").value = config.credenciais?.plusval?.senha || "";
-    $("#loginPluma").value = config.credenciais?.pluma?.login || "";
-    $("#senhaPluma").value = config.credenciais?.pluma?.senha || "";
-}
-
-async function salvarConfiguracao() {
-    const config = {
-        credenciais: {
-            plusval: { login: $("#loginPlusval").value.trim(), senha: $("#senhaPlusval").value },
-            pluma: { login: $("#loginPluma").value.trim(), senha: $("#senhaPluma").value }
-        }
-    };
-    await chrome.storage.local.set({ [STORAGE_KEYS.configuracaoRepom]: config });
-    setStatus("Configuração salva neste perfil do Chrome.", "ok");
-}
-
 async function restaurarEstado() {
     const storage = await chrome.storage.local.get(STORAGE_KEYS.servicoAtual);
     const servico = storage[STORAGE_KEYS.servicoAtual];
@@ -259,15 +236,10 @@ async function restaurarEstado() {
         campos.placa.value = servico.codigo || servico.caminhao?.placa || "";
         campos.cidade.value = servico.cidade || "";
         campos.empresa.value = servico.resumo?.emitente || "";
-        campos.notas.value = (servico.notas || servico.nfs?.map((nf) => nf.numero) || [servico.nota]).filter(Boolean).join("\n");
+        campos.notas.value = (servico.notas || servico.nfs?.map((nf) => nf.numero) || [servico.nota]).filter(Boolean).join(", ");
         campos.autoConfirmar.checked = Boolean(servico.autoConfirmar);
         atualizarResumo();
     }
-}
-
-function atualizarComStorage(changes, area) {
-    if (area !== "local") return;
-    if (changes[STORAGE_KEYS.configuracaoRepom]) carregarConfiguracao();
 }
 
 function setStatus(texto, tipo = "") {

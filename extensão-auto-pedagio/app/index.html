@@ -11,13 +11,12 @@
     <header class="topbar">
       <img class="brand-icon" src="../icon/icon-48.png" alt="">
       <h1>Auto-Pedágio REPOM</h1>
-      <span class="version-label">Versão 1.0</span>
+      <span class="version-label">Versão 1.1</span>
     </header>
 
     <section class="panel form-panel">
       <div class="form-intro">
         <div class="form-intro-copy">
-          <span class="trip-icon" aria-hidden="true">↗</span>
           <div><h2>GERAR PEDÁGIO</h2><p>Importe XMLs para preencher os dados da viagem.</p></div>
         </div>
         <input id="xmlInput" type="file" accept=".xml,text/xml,application/xml" multiple hidden>
@@ -35,7 +34,7 @@
 
       <label class="notes-field">
         <span class="field-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M9 13h7m-7 4h7"/></svg>Números das NFs</span>
-        <textarea id="notas" rows="3" placeholder="Um número por linha, ou separados por vírgula" required></textarea>
+        <input id="notas" type="text" placeholder="Ex.: 82300, 82301" required>
       </label>
 
       <div class="field-grid">
@@ -61,18 +60,6 @@
 
       <button id="btnRepom" class="primary-button" type="button" disabled><span aria-hidden="true">▰</span> Iniciar emissão do vale-pedágio</button>
     </section>
-
-    <details class="panel credentials-panel">
-      <summary>Configurar acesso automático ao REPOM</summary>
-      <p>As credenciais ficam armazenadas localmente nesta extensão. Você também pode deixar os campos vazios e entrar manualmente no REPOM.</p>
-      <div class="field-grid">
-        <label>Login REPOM PLUSVAL<input id="loginPlusval" autocomplete="username"></label>
-        <label>Senha REPOM PLUSVAL<input id="senhaPlusval" type="password" autocomplete="new-password"></label>
-        <label>Login REPOM PLUMA<input id="loginPluma" autocomplete="username"></label>
-        <label>Senha REPOM PLUMA<input id="senhaPluma" type="password" autocomplete="new-password"></label>
-      </div>
-      <button id="btnSalvarCredenciais" class="secondary-button" type="button">Salvar credenciais neste navegador</button>
-    </details>
 
   </main>
   <script type="module" src="app.js"></script>

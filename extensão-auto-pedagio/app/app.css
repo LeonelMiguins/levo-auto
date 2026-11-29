@@ -62,18 +62,9 @@ label small { color: #7b879a; font-size: 10px; font-weight: 400; line-height: 1.
 .summary-grid div { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 58px; padding: 8px 10px; border: 1px solid #dce4ee; border-radius: 9px; background: #fbfcfe; }
 .summary-grid span { margin-bottom: 4px; color: #718097; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
 .summary-grid strong { color: #263950; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
-.primary-button { width: 100%; min-height: 54px; gap: 9px; padding: 11px; background: linear-gradient(100deg, #087443, #0b8150); color: #fff; font-size: 14px; box-shadow: 0 6px 14px rgba(8, 116, 67, .18); }
+.primary-button { margin-top: 10px; width: 100%; min-height: 54px; gap: 9px; padding: 11px; background: linear-gradient(100deg, #087443, #0b8150); color: #fff; font-size: 14px; box-shadow: 0 6px 14px rgba(8, 116, 67, .18); }
 .primary-button:hover:not(:disabled) { background: linear-gradient(100deg, #056238, #087443); box-shadow: 0 8px 18px rgba(8, 116, 67, .24); transform: translateY(-1px); }
 .primary-button:disabled { background: #aeb9c7; box-shadow: none; cursor: not-allowed; }
-.credentials-panel { flex: 0 0 auto; padding: 13px 16px; }
-.credentials-panel summary { display: flex; align-items: center; gap: 9px; cursor: pointer; color: #34445b; font-size: 14px; font-weight: 800; list-style: none; }
-.credentials-panel summary::-webkit-details-marker { display: none; }
-.credentials-panel summary::before { content: "⚙"; color: var(--green); font-size: 16px; }
-.credentials-panel summary::after { content: "⌄"; margin-left: auto; color: #687991; font-size: 17px; }
-.credentials-panel[open] summary::after { content: "⌃"; }
-.credentials-panel p { margin: 9px 0 11px; color: var(--muted); font-size: 14px; line-height: 1.4; }
-.credentials-panel .field-grid { margin-bottom: 10px; }
-.secondary-button { min-height: 36px; padding: 0 12px; background: #eaf1fb; color: #235d9e; font-size: 14px; }
 @media (max-width: 850px) {
   .app-shell { width: calc(100% - 32px); padding: 8px 0; gap: 7px; }
   .form-panel { padding: 16px; }
@@ -105,7 +96,6 @@ label small { color: #7b879a; font-size: 10px; font-weight: 400; line-height: 1.
   .summary-grid { margin-bottom: 8px; }
   .summary-grid div { min-height: 48px; }
   .primary-button { min-height: 46px; }
-  .credentials-panel { padding: 10px 13px; }
 }
 
 /* Typography and primary actions for the simplified trip form. */
@@ -146,10 +136,6 @@ label small { font-size: 13px; }
 .confirm-option strong { font-size: 15px; }
 .confirm-option small { font-size: 13px; }
 .primary-button { min-height: 60px; font-size: 17px; }
-.credentials-panel { padding: 16px 18px; }
-.credentials-panel summary, .credentials-panel p, .secondary-button { font-size: 16px; }
-.credentials-panel label { font-size: 15px; }
-.credentials-panel input { font-size: 16px; }
 
 @media (max-width: 620px) {
   .form-actions { align-items: stretch; }
@@ -165,8 +151,9 @@ label small { font-size: 13px; }
 .confirm-option { min-height: 52px; }
 .confirm-option strong { font-size: 16px; }
 .confirm-option small { font-size: 14px; }
-.notes-field { margin-bottom: 16px; }
+.notes-field { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 14px; margin-bottom: 16px; }
 .field-label { display: inline-flex; align-items: center; gap: 9px; }
+.notes-field .field-label { white-space: nowrap; }
 .field-label svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: var(--green); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .field-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .driver-preview { align-self: stretch; }

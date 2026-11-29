@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Auto-Pedágio REPOM",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Importa notas por XML ou número e automatiza a emissão do vale-pedágio no REPOM.",
   "permissions": ["storage", "tabs", "windows"],
   "host_permissions": ["*://www.repom.com.br/*"],
