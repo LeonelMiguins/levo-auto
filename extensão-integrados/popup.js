@@ -3,7 +3,7 @@ let produtores = [];
 const produtores_path = "produtores-km.json";
 
 // SETAR AQuI O CAMINHO:
-const URL_PRODUTORES_COMPARTILHADOS = "file:///C:/Users/LEO/Documents/PROJETOS/levo-auto-main/dados-compartilhados/" + produtores_path;
+const URL_PRODUTORES_COMPARTILHADOS = "../data/" + produtores_path;
 
 fetch(URL_PRODUTORES_COMPARTILHADOS)
   .then(response => {
