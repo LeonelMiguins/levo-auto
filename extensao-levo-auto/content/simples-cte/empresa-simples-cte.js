@@ -619,6 +619,12 @@ async function aguardarBuscaChavesDoGrupo(pendente, textoAntesBusca) {
         const conteudoGrupoReconhecido = precisaConfirmarGrupo
             ? documentosGrupoCarregados || grupoAtualVisivel
             : documentosGrupoCarregados || houveMudancaTela || grupoAtualVisivel;
+        // No upload de XML, o portal pode atualizar os dados sem alterar o texto
+        // visível nem renderizar a tabela da mesma forma em todas as versões.
+        // O botão habilitado dentro do modal confirma que a etapa está pronta.
+        const dadosProntos = grupoAtualTemXml(pendente)
+            ? botaoProximoDisponivel
+            : conteudoGrupoReconhecido;
         const aindaCarregando = carregando && !documentosGrupoCarregados;
 
         if (
@@ -627,7 +633,7 @@ async function aguardarBuscaChavesDoGrupo(pendente, textoAntesBusca) {
             !aindaCarregando &&
             !formularioChavesAberto &&
             botaoProximoDisponivel &&
-            conteudoGrupoReconhecido
+            dadosProntos
         ) {
             confirmacoesPronto += 1;
 
@@ -1595,7 +1601,11 @@ async function aguardarBotaoSalvarEmitirCte(timeout) {
     while (Date.now() - inicio < timeout) {
         const botao = encontrarBotaoSalvarEmitirCte();
 
-        if (botao) return botao;
+        if (
+            botao &&
+            !botao.disabled &&
+            botao.getAttribute("aria-disabled") !== "true"
+        ) return botao;
 
         await sleep(INTERVALO_BUSCA_MS);
     }
@@ -1604,9 +1614,15 @@ async function aguardarBotaoSalvarEmitirCte(timeout) {
 }
 
 function encontrarBotaoSalvarEmitirCte() {
+    const botaoDoTour = document.querySelector("#tour-botao-submit");
+
+    if (botaoDoTour && isVisivel(botaoDoTour)) {
+        return botaoDoTour;
+    }
+
     const porTesteId = document.querySelector("[data-testid='/cte--modal-Adicione mais informações ao CTe--button-salvarEmitir']");
 
-    if (porTesteId && isVisivel(porTesteId) && !porTesteId.disabled) {
+    if (porTesteId && isVisivel(porTesteId)) {
         return porTesteId;
     }
 
