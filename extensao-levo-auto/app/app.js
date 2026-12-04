@@ -603,9 +603,28 @@ function renderizarLogsProcesso(dados = {}) {
     const cteEtapa = cte?.etapa || "";
     const ciotEtapa = cte?.ciotEtapa || "";
     const ciotErro = cte?.ciotErro || "";
+    const ciotAviso = cte?.ciotAviso || "";
     const produtoresErro = Boolean(cte?.erroProdutores || cte?.erroTomador);
     const mensagemErroProdutores = cte?.erroTomador || "Tomador vazio ou DIVERSOS";
     const freteErro = Boolean(cte?.erroFrete || cte?.erroKm);
+    const ciotLogTexto = ciotErro
+        ? `CIOT pausado: ${ciotErro}`
+        : ciotAviso
+            ? `CIOT com aviso: ${ciotAviso}`
+            : ciotEtapa === "percurso_confirmado"
+                ? "CIOT: percurso informado"
+                : ciotEtapa === "retorno_vazio_marcado"
+                    ? "CIOT conferido; Retorno vazio marcado"
+                    : ciotEtapa
+                        ? "CIOT em andamento"
+                        : "CIOT aguardando";
+    const ciotLogStatus = ciotErro
+        ? "error"
+        : ciotAviso
+            ? "warning"
+            : ["retorno_vazio_marcado", "percurso_confirmado"].includes(ciotEtapa)
+                ? "ok"
+                : "pending";
     const produtoresOk =
         !produtoresErro &&
         [
@@ -639,14 +658,8 @@ function renderizarLogsProcesso(dados = {}) {
             status: freteErro ? "error" : ["calculadora_frete_calculada", "informacoes_adicionais_preenchidas", "cte_salvo_emitido"].includes(cteEtapa) ? "ok" : "pending"
         },
         {
-            texto: ciotErro
-                ? `CIOT pausado: ${ciotErro}`
-                : ciotEtapa === "retorno_vazio_marcado"
-                    ? "CIOT conferido; Retorno vazio marcado"
-                    : ciotEtapa
-                        ? "CIOT em andamento"
-                        : "CIOT aguardando",
-            status: ciotErro ? "error" : ciotEtapa === "retorno_vazio_marcado" ? "ok" : "pending"
+            texto: ciotLogTexto,
+            status: ciotLogStatus
         }
     ];
 
@@ -658,6 +671,7 @@ function renderizarLogsProcesso(dados = {}) {
             return linha;
         })
     );
+
 }
 
 async function aplicarHistoricoUsuario() {

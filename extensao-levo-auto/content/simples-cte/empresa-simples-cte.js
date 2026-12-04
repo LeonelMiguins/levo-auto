@@ -44,6 +44,28 @@ export async function selecionarEmpresaSimplesCte() {
 
     window.__levoAutoNomesDestinatario = obterNomesProdutoresXml(pendente);
 
+    // Se a automação foi reiniciada enquanto o modal já estava aberto, retoma
+    // pelo estado visível em vez de tentar selecionar a transportadora de novo.
+    if (
+        pendente.etapa === "selecionar_empresa" &&
+        grupoAtualTemXml(pendente) &&
+        modalDadosCargaEstaNaTela() &&
+        documentosGrupoAparecemNaTabela(pendente)
+    ) {
+        const pendenteRecuperado = {
+            ...pendente,
+            etapa: "xmls_carregados",
+            atualizadoEm: Date.now()
+        };
+
+        await chrome.storage.local.set({
+            [STORAGE_KEYS.simplesCtePendente]: pendenteRecuperado
+        });
+
+        console.warn("Etapa do CTe recuperada: XMLs ja estao carregados no modal de dados da carga.");
+        return aguardarXmlsGrupo(pendenteRecuperado);
+    }
+
     if (pendente.etapa === "empresa_selecionada") {
         return clicarNovoCte(pendente);
     }
@@ -650,8 +672,10 @@ async function aguardarBuscaChavesDoGrupo(pendente, textoAntesBusca) {
 
 function documentosGrupoAparecemNaTabela(pendente) {
     const linhas = Array.from(document.querySelectorAll(
-        "#modal-root tbody tr[data-testid^='table-row-'], #modal-root tbody tr.data-table-table-row"
-    )).filter(isVisivel);
+        "#modal-root tbody tr[data-testid^='table-row-'], #modal-root tbody tr.data-table-table-row, #cadastroCteDialog .MuiDataGrid-row[aria-rowindex], [role='dialog'] .MuiDataGrid-row[aria-rowindex]"
+    ))
+        .filter(isVisivel)
+        .filter((linha) => linha.querySelector("[data-field='chaveAcesso']") || linha.matches("tr"));
 
     if (!linhas.length) return false;
 

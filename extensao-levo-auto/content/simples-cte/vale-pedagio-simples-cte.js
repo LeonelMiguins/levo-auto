@@ -5,6 +5,7 @@ import { executarFluxoCiot } from "./flows/ciot-flow.js";
 
 const INTERVALO_BUSCA_MS = 200;
 const TIMEOUT_AUTOCOMPLETE_MS = 8000;
+const TIMEOUT_ATUALIZACAO_VIAGEM_MS = 15000;
 const FORNECEDOR_VALE_PEDAGIO = "REPOM S.A.";
 const RESPONSAVEIS_VALE_PEDAGIO = {
     PLUSVAL: "PLUSVAL AGROAVICOLA LTDA 04 - Cascavel/PR - 35.030.372/0005-79",
@@ -76,19 +77,54 @@ async function validarDadosViagemAntesDoBotao(modal) {
 }
 
 async function garantirOperacaoAltoDesempenhoMarcada(modal) {
-    const rotulo = Array.from(modal.querySelectorAll("label"))
-        .find((elemento) => normalizarBusca(elemento.textContent).includes("OPERACAO DE ALTO DESEMPENHO"));
-    const checkbox = rotulo?.querySelector("input[type='checkbox']") ||
-        Array.from(modal.querySelectorAll("input[type='checkbox']"))
-            .find((input) => normalizarBusca(input.closest("label")?.textContent).includes("OPERACAO DE ALTO DESEMPENHO"));
+    const inicio = Date.now();
+    let controle = null;
 
-    if (!checkbox) return false;
+    while (!controle && Date.now() - inicio < TIMEOUT_ATUALIZACAO_VIAGEM_MS) {
+        controle = encontrarControleOperacaoAltoDesempenho(modal);
+
+        if (!controle) await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    if (!controle) return false;
+    const { checkbox, rotulo } = controle;
+
     if (!checkbox.checked) {
-        (rotulo || checkbox).click();
-        await sleep(200);
+        const alvoClique = checkbox.closest(".MuiCheckbox-root, .MuiButtonBase-root") || rotulo || checkbox;
+        alvoClique.click();
+        await aguardarCheckboxMarcado(checkbox, 1500);
+
+        if (!checkbox.checked) {
+            checkbox.click();
+            await aguardarCheckboxMarcado(checkbox, 1500);
+        }
     }
 
     return checkbox.checked;
+}
+
+function encontrarControleOperacaoAltoDesempenho(modal) {
+    const checkboxSeletor = "input[type='checkbox']";
+    const textos = Array.from(modal.querySelectorAll("label, span, p, div"))
+        .filter(isVisivel)
+        .filter((elemento) => normalizarBusca(elemento.textContent).includes("OPERACAO DE ALTO DESEMPENHO"))
+        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length);
+
+    for (const rotulo of textos) {
+        const dentroDoRotulo = rotulo.querySelector(checkboxSeletor);
+        if (dentroDoRotulo) return { checkbox: dentroDoRotulo, rotulo };
+
+        let ancestral = rotulo.parentElement;
+        while (ancestral && ancestral !== modal) {
+            const caixas = ancestral.querySelectorAll(checkboxSeletor);
+            if (caixas.length === 1) return { checkbox: caixas[0], rotulo };
+            if (caixas.length > 1) break;
+            ancestral = ancestral.parentElement;
+        }
+    }
+
+    const caixas = Array.from(modal.querySelectorAll(checkboxSeletor));
+    return caixas.length === 1 ? { checkbox: caixas[0], rotulo: null } : null;
 }
 
 async function garantirPlacaDaViagem(modal) {
@@ -96,32 +132,88 @@ async function garantirPlacaDaViagem(modal) {
         STORAGE_KEYS.servicoAtual,
         STORAGE_KEYS.simplesCtePendente
     ]);
-    const servico = storage[STORAGE_KEYS.servicoAtual] || storage[STORAGE_KEYS.simplesCtePendente]?.servico || {};
     const pendente = storage[STORAGE_KEYS.simplesCtePendente] || {};
+    const servicoPendente = pendente.servico || {};
     const placaEsperada = normalizarPlaca(
-        servico.codigo || servico.placa || servico.caminhao?.placa ||
-        pendente.placa || pendente.caminhao?.placa || pendente.servico?.caminhao?.placa
+        pendente.placa || pendente.caminhao?.placa ||
+        servicoPendente.codigo || servicoPendente.placa || servicoPendente.caminhao?.placa ||
+        storage[STORAGE_KEYS.servicoAtual]?.codigo || storage[STORAGE_KEYS.servicoAtual]?.placa ||
+        storage[STORAGE_KEYS.servicoAtual]?.caminhao?.placa
     );
-    const campoPlaca = encontrarCampoPlacaViagem(modal);
+    const campoPlaca = await aguardarCampoPlacaViagem(modal, TIMEOUT_ATUALIZACAO_VIAGEM_MS);
 
     if (!placaEsperada || !campoPlaca) return false;
-    if (normalizarPlaca(campoPlaca.value || campoPlaca.getAttribute("value") || "").includes(placaEsperada)) return true;
 
-    await preencherInputTextoDigitando(campoPlaca, placaEsperada);
-    const opcao = await aguardarOpcaoPlaca(placaEsperada, TIMEOUT_AUTOCOMPLETE_MS);
+    if (!placaSelecionadaConfere(campoPlaca, placaEsperada)) {
+        await preencherInputTextoDigitando(campoPlaca, placaEsperada);
+        const opcao = await aguardarOpcaoPlaca(placaEsperada, TIMEOUT_ATUALIZACAO_VIAGEM_MS);
 
-    if (!opcao) {
-        console.warn("Placa da viagem salva nao encontrada no autocomplete do Simples CTE.", {
+        if (!opcao) {
+            console.warn("Placa da viagem salva nao encontrada no autocomplete do Simples CTE.", {
+                placaEsperada,
+                valorAtual: campoPlaca.value,
+                placeholder: campoPlaca.placeholder
+            });
+            return false;
+        }
+
+        await clicarElemento(opcao);
+    }
+
+    const placaAtualizada = await aguardarModalAtualizarVeiculo(modal, campoPlaca, placaEsperada, TIMEOUT_ATUALIZACAO_VIAGEM_MS);
+
+    if (!placaAtualizada) {
+        console.warn("Modal ainda nao confirmou a placa selecionada para a viagem.", {
             placaEsperada,
             valorAtual: campoPlaca.value
         });
-        return false;
     }
 
-    await clicarElemento(opcao);
-    await sleep(400);
+    return placaAtualizada;
+}
 
-    return normalizarPlaca(campoPlaca.value || campoPlaca.getAttribute("value") || "").includes(placaEsperada);
+async function aguardarCampoPlacaViagem(modal, timeout) {
+    const inicio = Date.now();
+
+    while (Date.now() - inicio < timeout) {
+        const campo = encontrarCampoPlacaViagem(modal);
+        if (campo && isVisivel(campo) && !campo.disabled) return campo;
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    return null;
+}
+
+async function aguardarModalAtualizarVeiculo(modal, campo, placaEsperada, timeout) {
+    const inicio = Date.now();
+    let valorAnterior = "";
+    let leiturasEstaveis = 0;
+
+    while (Date.now() - inicio < timeout) {
+        const modalAtual = encontrarModalDadosViagem() || modal;
+        const campoAtual = encontrarCampoPlacaViagem(modalAtual) || campo;
+        const valorAtual = normalizarPlaca(campoAtual?.value || campoAtual?.getAttribute("value") || "");
+        const checkboxDisponivel = encontrarControleOperacaoAltoDesempenho(modalAtual);
+
+        if (!valorAtual.startsWith(placaEsperada)) {
+            leiturasEstaveis = 0;
+        } else if (valorAtual === valorAnterior && checkboxDisponivel) {
+            leiturasEstaveis += 1;
+            if (leiturasEstaveis >= 3) return true;
+        } else {
+            leiturasEstaveis = 0;
+        }
+
+        valorAnterior = valorAtual;
+        await sleep(250);
+    }
+
+    return false;
+}
+
+function placaSelecionadaConfere(campo, placaEsperada) {
+    const placaAtual = normalizarPlaca(campo?.value || campo?.getAttribute("value") || "");
+    return Boolean(placaEsperada && placaAtual.startsWith(placaEsperada));
 }
 
 function encontrarCampoPlacaViagem(modal) {
@@ -142,7 +234,7 @@ async function aguardarOpcaoPlaca(placa, timeout) {
     while (Date.now() - inicio < timeout) {
         const opcao = Array.from(document.querySelectorAll("[role='option'], .MuiAutocomplete-option"))
             .filter(isVisivel)
-            .find((elemento) => normalizarPlaca(elemento.textContent).includes(placa));
+            .find((elemento) => normalizarPlaca(elemento.textContent).startsWith(placa));
 
         if (opcao) return encontrarElementoClicavelOpcao(opcao);
         await sleep(INTERVALO_BUSCA_MS);
@@ -257,13 +349,17 @@ async function obterDadosValePedagio() {
     const usarPedagioTeste = storage[STORAGE_KEYS.modoTestePedagio] === true &&
         storage[STORAGE_KEYS.pedagioTeste]?.teste === true &&
         sessao?.is_admin === true && Date.now() < sessao.expiraEm;
-    const servico = storage[STORAGE_KEYS.servicoAtual] || storage[STORAGE_KEYS.simplesCtePendente]?.servico || {};
+    const pendente = storage[STORAGE_KEYS.simplesCtePendente] || {};
+    const servico = storage[STORAGE_KEYS.servicoAtual] || pendente.servico || {};
     const pedagio = usarPedagioTeste
         ? storage[STORAGE_KEYS.pedagioTeste]
-        : storage[STORAGE_KEYS.repomPedagioEmitido] || storage[STORAGE_KEYS.simplesCtePendente]?.pedagio || {};
+        : storage[STORAGE_KEYS.repomPedagioEmitido] || pendente.pedagio || {};
     const empresa = inferirEmpresa(servico, pedagio);
     const responsavel = RESPONSAVEIS_VALE_PEDAGIO[empresa] || "";
-    const placa = normalizarPlaca(servico.codigo || servico.placa || servico.caminhao?.placa || storage[STORAGE_KEYS.simplesCtePendente]?.placa);
+    const placa = normalizarPlaca(
+        pendente.placa || pendente.caminhao?.placa || servico.codigo ||
+        servico.placa || servico.caminhao?.placa
+    );
 
     return {
         valido: Boolean(pedagio.numeroMeioPagamento && pedagio.valor && responsavel),
@@ -727,12 +823,141 @@ async function iniciarEmissaoNovoCiot(modalViagem) {
         aguardarNovo: () => aguardarModalPorTitulo("NOVO CIOT", TIMEOUT_AUTOCOMPLETE_MS),
         conferirDados: conferirDadosOperacaoCiot,
         marcarRetornoVazio: marcarCheckboxRetornoVazio,
+        marcarAltoDesempenho: garantirOperacaoAltoDesempenhoMarcada,
+        avancarParaPercurso: avancarEtapaCiot,
+        aguardarPercurso: () => aguardarModalPercursoCiot(TIMEOUT_AUTOCOMPLETE_MS),
+        preencherDistanciaPercurso: preencherDistanciaPercorridaCiot,
+        avancarAposPercurso: avancarEtapaCiot,
         async falhar(mensagem) {
             await registrarEstadoCiot("erro", mensagem);
             console.warn(mensagem);
             return false;
         }
     });
+}
+
+async function avancarEtapaCiot(modal) {
+    const botao = await aguardarBotaoProximoCiot(modal, TIMEOUT_AUTOCOMPLETE_MS);
+    if (!botao) return false;
+
+    await clicarElemento(botao);
+    await sleep(250);
+    return true;
+}
+
+async function aguardarModalPercursoCiot(timeout) {
+    const inicio = Date.now();
+
+    while (Date.now() - inicio < timeout) {
+        const modais = Array.from(document.querySelectorAll("[role='dialog'], .MuiDialog-paper"))
+            .filter(isVisivel);
+        const modal = modais.find((elemento) => encontrarCampoDistanciaPercursoCiot(elemento));
+
+        if (modal) return modal;
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    return null;
+}
+
+async function preencherDistanciaPercorridaCiot(modal) {
+    const distancia = await obterDistanciaCteParaCiot();
+    const campo = await aguardarCampoDistanciaPercursoCiot(modal, TIMEOUT_AUTOCOMPLETE_MS);
+
+    if (!Number.isFinite(distancia) || distancia <= 0 || !campo) {
+        console.warn("Distancia do CTE ou campo Distancia percorrida nao disponivel no CIOT.", {
+            distancia,
+            campoEncontrado: Boolean(campo)
+        });
+        return false;
+    }
+
+    const valor = formatarDistanciaCiot(distancia);
+    await preencherInputTexto(campo, valor);
+
+    const inicio = Date.now();
+    while (Date.now() - inicio < TIMEOUT_AUTOCOMPLETE_MS) {
+        if (converterNumeroBr(campo.value) === distancia) return true;
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    console.warn("Distancia percorrida nao foi confirmada no modal do CIOT.", {
+        distanciaEsperada: valor,
+        valorAtual: campo.value
+    });
+    return false;
+}
+
+async function obterDistanciaCteParaCiot() {
+    const storage = await chrome.storage.local.get([
+        STORAGE_KEYS.simplesCtePendente,
+        STORAGE_KEYS.servicoAtual
+    ]);
+    const pendente = storage[STORAGE_KEYS.simplesCtePendente] || {};
+    const servico = pendente.servico || storage[STORAGE_KEYS.servicoAtual] || {};
+    const distancia = pendente.distanciaFrete ??
+        servico.destinoPedagio?.distancia ??
+        servico.produtorKm?.distancia ??
+        servico.produtorKm?.distanciaPagamento ??
+        servico.distanciaPagamento ??
+        servico.kmPagamento ??
+        servico.resumo?.distanciaPagamento ??
+        servico.resumo?.kmPagamento;
+    const numero = converterNumeroBr(distancia);
+
+    return Number.isFinite(numero) ? numero : NaN;
+}
+
+function formatarDistanciaCiot(distancia) {
+    return Number.isInteger(distancia) ? String(distancia) : String(distancia).replace(".", ",");
+}
+
+async function aguardarCampoDistanciaPercursoCiot(modal, timeout) {
+    const inicio = Date.now();
+
+    while (Date.now() - inicio < timeout) {
+        const campo = encontrarCampoDistanciaPercursoCiot(modal);
+        if (campo) return campo;
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    return null;
+}
+
+function encontrarCampoDistanciaPercursoCiot(modal) {
+    const rotulos = Array.from(modal.querySelectorAll("label, span, p, div"))
+        .filter(isVisivel)
+        .filter((elemento) => normalizarBusca(elemento.textContent).includes("DISTANCIA PERCORRIDA DA VIAGEM"))
+        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length);
+
+    for (const rotulo of rotulos) {
+        let atual = rotulo;
+        while (atual && atual !== modal.parentElement) {
+            const campos = Array.from(atual.querySelectorAll("input:not([type='checkbox'])"))
+                .filter(isVisivel);
+            if (campos.length === 1) return campos[0];
+            if (atual === modal) break;
+            atual = atual.parentElement;
+        }
+    }
+
+    return null;
+}
+
+async function aguardarBotaoProximoCiot(modal, timeout) {
+    const inicio = Date.now();
+
+    while (Date.now() - inicio < timeout) {
+        const botoes = Array.from(modal.querySelectorAll("button"))
+            .filter(isVisivel)
+            .filter((botao) => !botao.disabled && botao.getAttribute("aria-disabled") !== "true");
+        const botao = botoes.find((item) => normalizarBusca(item.textContent) === "PROXIMO");
+
+        if (botao) return botao;
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    return null;
 }
 
 async function marcarCheckboxRetornoVazio(modalNovoCiot) {
@@ -771,6 +996,22 @@ async function registrarEstadoCiot(ciotEtapa, ciotErro = "") {
             ...pendente,
             ciotEtapa,
             ciotErro,
+            ...(ciotEtapa === "abrindo_escolha" ? { ciotAviso: "", ciotAvisoEm: null } : {}),
+            atualizadoEm: Date.now()
+        }
+    });
+}
+
+async function registrarAvisoCiot(ciotAviso) {
+    const storage = await chrome.storage.local.get(STORAGE_KEYS.simplesCtePendente);
+    const pendente = storage[STORAGE_KEYS.simplesCtePendente];
+    if (!pendente) return;
+
+    await chrome.storage.local.set({
+        [STORAGE_KEYS.simplesCtePendente]: {
+            ...pendente,
+            ciotAviso,
+            ciotAvisoEm: Date.now(),
             atualizadoEm: Date.now()
         }
     });
@@ -799,14 +1040,14 @@ async function conferirDadosOperacaoCiot(modal) {
         const motivos = [];
         if (!placaOk) motivos.push(`placa esperada ${placaEsperada || "indisponivel"}, encontrada ${textoLimpo(campoPlaca?.value) || "vazia"}`);
         if (!pesoOk) motivos.push(`peso esperado ${Number.isFinite(pesoEsperado) ? pesoEsperado : "indisponivel"} kg, encontrado ${textoLimpo(campoPeso?.value) || "vazio"}`);
-        await registrarEstadoCiot("erro", motivos.join("; "));
-        console.warn("Emissao de CIOT pausada: placa ou peso diverge dos dados do CTE.", {
+        const aviso = `Divergência de dados do CIOT: ${motivos.join("; ")}`;
+        await registrarAvisoCiot(aviso);
+        console.warn("Aviso de CIOT: placa ou peso diverge dos dados do CTE; continuando a automacao.", {
             placaEsperada,
             placaAtual: campoPlaca?.value || "",
             pesoEsperado,
             pesoAtual: campoPeso?.value || ""
         });
-        return false;
     }
 
     return true;

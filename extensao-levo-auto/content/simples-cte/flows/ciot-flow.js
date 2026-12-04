@@ -19,6 +19,27 @@ export async function executarFluxoCiot(passos) {
         return passos.falhar("Checkbox Retorno vazio nao ficou marcado");
     }
 
-    await passos.registrarEstado("retorno_vazio_marcado");
+    if (!await passos.marcarAltoDesempenho(modalNovoCiot)) {
+        return passos.falhar("Checkbox Operacao de alto desempenho nao ficou marcado");
+    }
+
+    await passos.registrarEstado("avancando_percurso");
+    if (!await passos.avancarParaPercurso(modalNovoCiot)) {
+        return passos.falhar("Botao Proximo dos dados da operacao nao encontrado");
+    }
+
+    const modalPercurso = await passos.aguardarPercurso();
+    if (!modalPercurso) return passos.falhar("Tela Percurso do CIOT nao abriu");
+
+    await passos.registrarEstado("preenchendo_percurso");
+    if (!await passos.preencherDistanciaPercurso(modalPercurso)) {
+        return passos.falhar("Distancia percorrida do CIOT nao foi preenchida");
+    }
+
+    if (!await passos.avancarAposPercurso(modalPercurso)) {
+        return passos.falhar("Botao Proximo do percurso do CIOT nao encontrado");
+    }
+
+    await passos.registrarEstado("percurso_confirmado");
     return true;
 }
