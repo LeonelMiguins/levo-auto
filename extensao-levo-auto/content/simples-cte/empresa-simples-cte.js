@@ -4,14 +4,14 @@ import { executarFluxoFrete } from "./flows/frete-flow.js";
 import { executarFluxoEmissaoCte } from "./flows/cte-emissao-flow.js";
 
 const TEMPO_MAX_CTE_MS = 10 * 60 * 1000;
-const TIMEOUT_CTE_MS = 3000;
-const TIMEOUT_AUTOCOMPLETE_MS = 8000;
+const TIMEOUT_CTE_MS = 8000;
+const TIMEOUT_AUTOCOMPLETE_MS = 12000;
 const TIMEOUT_CALCULADORA_MS = 12000;
 const TIMEOUT_RECEITA_MS = 60000;
 const INTERVALO_BUSCA_MS = 150;
 const PAUSA_POS_CLIQUE_MS = 450;
 const TEMPO_MINIMO_BUSCA_GRUPO_MS = 3500;
-const TEMPO_VALIDACAO_TOMADOR_MS = 7000;
+const TEMPO_VALIDACAO_TOMADOR_MS = 15000;
 
 export function instalarProtecaoEmissaoDestinatario() {
     if (window.__levoAutoProtecaoDestinatarioInstalada) return;
@@ -631,7 +631,8 @@ async function aguardarBuscaChavesDoGrupo(pendente, textoAntesBusca) {
         const tempoDecorrido = Date.now() - inicio;
         const textoAtual = normalizar(document.body?.innerText || "");
         const modalDocumentosDisponivel = modalDadosCargaEstaNaTela(textoAtual);
-        const carregando = existemIndicadoresCarregamento();
+        const modalCarga = encontrarModalDadosCarga();
+        const carregando = existemIndicadoresCarregamento(modalCarga || document);
         const formularioChavesAberto = campoChavesAcessoAberto();
         const houveMudancaTela = textoAtual !== textoAntes;
         const grupoAtualVisivel = grupoCteAtualApareceNaTela(pendente);
@@ -671,6 +672,7 @@ async function aguardarBuscaChavesDoGrupo(pendente, textoAntesBusca) {
 }
 
 function documentosGrupoAparecemNaTabela(pendente) {
+    const modal = encontrarModalDadosCarga();
     const linhas = Array.from(document.querySelectorAll(
         "#modal-root tbody tr[data-testid^='table-row-'], #modal-root tbody tr.data-table-table-row, #cadastroCteDialog .MuiDataGrid-row[aria-rowindex], [role='dialog'] .MuiDataGrid-row[aria-rowindex]"
     ))
@@ -687,7 +689,16 @@ function documentosGrupoAparecemNaTabela(pendente) {
     const chaves = obterChavesEsperadasGrupo(grupo);
 
     if (chaves.length) {
-        return chaves.every((chave) => textoTabela.includes(normalizar(chave)));
+        if (chaves.every((chave) => textoTabela.includes(normalizar(chave)))) return true;
+
+        // O DataGrid virtualiza linhas quando há muitas notas. Nesse caso,
+        // nem todas as chaves ficam no DOM ao mesmo tempo; o total de linhas
+        // e uma chave do grupo atual confirmam que a lista terminou de carregar.
+        const grid = modal?.querySelector("[role='grid'][aria-rowcount], .MuiDataGrid-root[aria-rowcount]");
+        const totalLinhas = Number(grid?.getAttribute("aria-rowcount")) - 1;
+        const chaveAtualVisivel = chaves.some((chave) => textoTabela.includes(normalizar(chave)));
+
+        return chaveAtualVisivel && Number.isFinite(totalLinhas) && totalLinhas >= chaves.length;
     }
 
     const notas = (Array.isArray(grupo.notas) ? grupo.notas : [])
@@ -767,6 +778,15 @@ function modalDadosCargaEstaNaTela(texto = document.body?.innerText || "") {
         normalizado.includes("INFORME OS DADOS DA CARGA");
 }
 
+function encontrarModalDadosCarga() {
+    return Array.from(document.querySelectorAll(
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, #cadastroCteDialog, #modal-root"
+    ))
+        .filter(isVisivel)
+        .filter((modal) => modalDadosCargaEstaNaTela(modal.innerText || modal.textContent || ""))
+        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length)[0] || null;
+}
+
 function campoChavesAcessoAberto() {
     const textarea =
         document.querySelector("textarea[name='chaves_acesso_csv']") ||
@@ -775,8 +795,8 @@ function campoChavesAcessoAberto() {
     return Boolean(textarea && isVisivel(textarea));
 }
 
-function existemIndicadoresCarregamento() {
-    const texto = normalizar(document.body?.innerText || "");
+function existemIndicadoresCarregamento(escopo = document) {
+    const texto = normalizar(escopo.innerText || escopo.textContent || "");
 
     if (
         texto.includes("CARREGANDO") ||
@@ -788,7 +808,7 @@ function existemIndicadoresCarregamento() {
         return true;
     }
 
-    return Array.from(document.querySelectorAll([
+    return Array.from(escopo.querySelectorAll([
         "[role='progressbar']",
         ".MuiCircularProgress-root",
         ".MuiLinearProgress-root",
@@ -1114,7 +1134,11 @@ async function validarTomadorCarregadoPeloXml(pendente) {
         return false;
     }
 
-    const validacao = await aguardarTomadorCarregadoValido(TEMPO_VALIDACAO_TOMADOR_MS);
+    const produtorEsperado = obterProdutorNota(pendente);
+    const validacao = await aguardarTomadorCarregadoValido(
+        TEMPO_VALIDACAO_TOMADOR_MS,
+        produtorEsperado
+    );
 
     if (!validacao.valido) {
         const produtorSelecionado = await preencherProdutorTomador(pendente);
@@ -1203,11 +1227,14 @@ async function aguardarCampoDestinatario(timeout) {
 }
 
 async function selecionarDestinatarioPorNome(campo, nomes) {
-    const controle = campo.matches?.("input") ? campo : campo.querySelector?.("input");
+    if (!campo) return false;
+
+    let controle = campo.matches?.("input") ? campo : campo.querySelector?.("input");
 
     if (!controle || controle.readOnly || controle.disabled) {
         await clicarElemento(campo);
         await sleep(PAUSA_POS_CLIQUE_MS);
+        controle = campo.matches?.("input") ? campo : campo.querySelector?.("input");
     }
 
     for (const nome of nomes) {
@@ -1273,23 +1300,30 @@ function destinatarioCorrespondeNome(valor, nome) {
     );
 }
 
-async function aguardarTomadorCarregadoValido(timeout) {
+async function aguardarTomadorCarregadoValido(timeout, produtorEsperado = "") {
     const inicio = Date.now();
     let ultimoValor = "";
+    let valorAnterior = "";
+    let leiturasEstaveis = 0;
 
     while (Date.now() - inicio < timeout) {
         const campo = encontrarCampoTomador();
         const valor = campo ? obterTextoCampo(campo) : "";
         const valorNormalizado = normalizar(valor);
+        const valorValido = Boolean(valor) && !tomadorInvalido(valorNormalizado) &&
+            (!produtorEsperado || campoTomadorValido(campo, produtorEsperado));
 
         if (valor) ultimoValor = valor;
-        if (!tomadorInvalido(valorNormalizado)) {
-            return {
-                valido: true,
-                valor
-            };
+        if (valorValido && valor === valorAnterior) {
+            leiturasEstaveis += 1;
+            if (leiturasEstaveis >= 3) {
+                return { valido: true, valor };
+            }
+        } else {
+            leiturasEstaveis = valorValido ? 1 : 0;
         }
 
+        valorAnterior = valor;
         await sleep(INTERVALO_BUSCA_MS);
     }
 
@@ -2977,30 +3011,38 @@ function campoTomadorValido(campo, produtor) {
     if (tomadorInvalido(valorNormalizado)) return false;
 
     return valorNormalizado.includes(produtorNormalizado) ||
-        produtorNormalizado.includes(valorNormalizado) ||
         compararPalavrasPrincipais(valorNormalizado, produtorNormalizado);
 }
 
 function obterTextoCampo(campo) {
+    if (!campo) return "";
+
     const input = campo.matches?.("input") ? campo : campo.querySelector?.("input");
-    const valorDireto = textoLimpo(input?.value || campo.value || campo.textContent || "");
+    const valorDireto = textoLimpo(input?.value || "");
 
     if (valorDireto) return valorDireto;
 
-    const placeholder = textoLimpo(input?.placeholder || campo.placeholder || "");
+    const valorAria = textoLimpo(
+        input?.getAttribute("aria-valuetext") ||
+        campo.getAttribute?.("aria-valuetext") ||
+        input?.getAttribute("data-value") ||
+        ""
+    );
+    if (valorAria) return valorAria;
 
-    return placeholderEhValorSelecionado(placeholder) ? placeholder : "";
-}
+    const selecionados = Array.from(campo.querySelectorAll?.(
+        ".MuiChip-label, [aria-selected='true'], [data-selected='true']"
+    ) || [])
+        .filter(isVisivel)
+        .map((elemento) => textoLimpo(elemento.textContent))
+        .filter(Boolean);
+    if (selecionados.length) return selecionados.join(" ");
 
-function placeholderEhValorSelecionado(placeholder) {
-    const texto = normalizar(placeholder);
+    if (!input && !campo.matches?.("input")) {
+        return textoLimpo(campo.value || campo.textContent || "");
+    }
 
-    if (!texto) return false;
-
-    return !texto.includes("QUEM VAI PAGAR") &&
-        !texto.includes("DIGITE PARA BUSCAR") &&
-        !texto.includes("PESQUISAR") &&
-        !tomadorInvalido(texto);
+    return "";
 }
 
 function tomadorInvalido(valorNormalizado) {
