@@ -1,5 +1,6 @@
 import { formatarHora, formatarKm, formatarMoeda, formatarNumero, valorExiste } from "../shared/formatters.js";
 import { STORAGE_KEYS } from "../shared/constants.js";
+import { mostrarNotificacaoNativa } from "../shared/notificacoes.js";
 import { normalizar } from "../shared/text.js";
 import { carregarJson, carregarUsuarios, normalizarUsuarios } from "./services/data-service.js";
 import { abrirOuReutilizarAbaSimplesCte } from "./services/cte-launcher.js";
@@ -294,6 +295,11 @@ async function fazerRepom() {
     const aba = await abrirOuReutilizarAbaRepom();
     const acao = aba.reutilizada ? "reutilizada" : "aberta";
 
+    void mostrarNotificacaoNativa({
+        titulo: "Pedágio iniciado",
+        mensagem: `Abrindo o Repom para ${servico.cidade}, nota ${servico.nota}.`
+    });
+
     setStatus(`Servico enviado para o Repom. A aba do Repom foi ${acao}.`, "ok");
     await atualizarLogsProcesso();
 }
@@ -354,6 +360,11 @@ async function fazerCte() {
 
     const aba = await abrirOuReutilizarAbaSimplesCte();
     const acao = aba.reutilizada ? "reutilizada" : "aberta";
+
+    void mostrarNotificacaoNativa({
+        titulo: "CTe iniciado",
+        mensagem: `Iniciando o Simples CTE para ${servico.caminhao.transportadora}.`
+    });
 
     setStatus(`Simples CTE ${acao}. Buscando empresa: ${servico.caminhao.transportadora}.`, "ok");
     await atualizarLogsProcesso();

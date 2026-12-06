@@ -1,5 +1,6 @@
 import { STORAGE_KEYS } from "../../shared/constants.js";
 import { normalizar } from "../../shared/text.js";
+import { mostrarNotificacaoNativa } from "../../shared/notificacoes.js";
 import { isPaginaImpressaoRepom } from "./paginas-repom.js";
 
 export async function capturarPedagioEmitido() {
@@ -41,6 +42,19 @@ export async function capturarPedagioEmitido() {
 
     console.log("Dados do pedagio emitido capturados.", pedagioEmitido);
     await abrirImpressaoPedagio(pedagioEmitido);
+
+    const chaveNotificacao = [
+        "levo-auto-notificacao-pedagio-finalizado",
+        pedagioEmitido.numeroPedagio,
+        pedagioEmitido.numeroMeioPagamento
+    ].join(":");
+    if (!sessionStorage.getItem(chaveNotificacao)) {
+        sessionStorage.setItem(chaveNotificacao, String(Date.now()));
+        void mostrarNotificacaoNativa({
+            titulo: "Pedágio finalizado",
+            mensagem: `Pedágio ${pedagioEmitido.numeroPedagio} concluído. Valor: ${pedagioEmitido.valor}. A tela de impressão está pronta.`
+        });
+    }
 
     if (sessao.is_admin === true && servicoAtual.autoIniciarCte === true) {
         const resposta = await chrome.runtime.sendMessage({

@@ -9,6 +9,17 @@ chrome.action.onClicked.addListener(async () => {
 });
 
 chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo === "LEVO_AUTO_NOTIFICACAO_NATIVA") {
+        criarNotificacaoNativa(mensagem)
+            .then((resultado) => responder(resultado))
+            .catch((erro) => {
+                console.warn("Falha ao exibir notificacao nativa.", erro);
+                responder({ ok: false, erro: erro.message || String(erro) });
+            });
+
+        return true;
+    }
+
     if (mensagem?.tipo !== "LEVO_AUTO_INICIAR_CTE_APOS_PEDAGIO") return false;
 
     autoIniciarCteAposPedagio()
@@ -20,6 +31,32 @@ chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
 
     return true;
 });
+
+async function criarNotificacaoNativa(mensagem) {
+    const titulo = String(mensagem.titulo || "LEVO AUTO").trim().slice(0, 100);
+    const texto = String(mensagem.mensagem || "").trim().slice(0, 1000);
+
+    if (!texto) return { ok: false, erro: "A notificacao precisa de uma mensagem." };
+
+    const prioridade = Math.max(-2, Math.min(2, Number(mensagem.prioridade) || 0));
+    const id = String(mensagem.id || `levo-auto-${Date.now()}`).slice(0, 500);
+    const notificacaoId = await new Promise((resolve, reject) => {
+        chrome.notifications.create(id, {
+            type: "basic",
+            iconUrl: chrome.runtime.getURL("icon/icon-128.png"),
+            title: titulo,
+            message: texto,
+            priority: prioridade,
+            ...(mensagem.requerInteracao ? { requireInteraction: true } : {})
+        }, (resultadoId) => {
+            const erro = chrome.runtime.lastError;
+            if (erro) reject(new Error(erro.message));
+            else resolve(resultadoId);
+        });
+    });
+
+    return { ok: true, id: notificacaoId };
+}
 
 async function autoIniciarCteAposPedagio() {
     const storage = await chrome.storage.local.get([
@@ -89,6 +126,11 @@ async function autoIniciarCteAposPedagio() {
     } else {
         await chrome.tabs.create({ url: URLS.simplesCteVisaoGeral });
     }
+
+    void criarNotificacaoNativa({
+        titulo: "CTe iniciado",
+        mensagem: `Iniciando o Simples CTE para ${servico.caminhao.transportadora}.`
+    }).catch((erro) => console.warn("Falha ao notificar o início automático do CTe.", erro));
 
     return { ok: true };
 }
