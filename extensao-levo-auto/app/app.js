@@ -212,7 +212,14 @@ async function importarXmls(event) {
         aplicarPedagioEmitido(null);
         aplicarServicoNaTela(servico);
         await salvarServicoAtual(servico);
-        await atualizarLogsProcesso();
+
+        try {
+            await atualizarLogsProcesso();
+        } catch (error) {
+            // Os dados ja foram salvos; uma falha ao redesenhar os logs nao
+            // deve apresentar a importacao concluida como se tivesse falhado.
+            console.warn("XMLs importados, mas nao foi possivel atualizar os logs do processo.", error);
+        }
 
         const variosDestinos = (servico.destinoPedagio?.destinos || []).length > 1;
         const mensagemKm = valorExiste(servico.kmPagamento)
@@ -613,6 +620,8 @@ function renderizarLogsProcesso(dados = {}) {
             ? `CIOT com aviso: ${ciotAviso}`
             : ciotEtapa === "percurso_confirmado"
                 ? "CIOT: percurso informado"
+            : ciotEtapa === "emitido"
+                ? "CIOT emitido"
                 : ciotEtapa === "retorno_vazio_marcado"
                     ? "CIOT conferido; Retorno vazio marcado"
                     : ciotEtapa
@@ -622,7 +631,7 @@ function renderizarLogsProcesso(dados = {}) {
         ? "error"
         : ciotAviso
             ? "warning"
-            : ["retorno_vazio_marcado", "percurso_confirmado"].includes(ciotEtapa)
+            : ["retorno_vazio_marcado", "percurso_confirmado", "emitido"].includes(ciotEtapa)
                 ? "ok"
                 : "pending";
     const produtoresOk =

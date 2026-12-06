@@ -41,5 +41,13 @@ export async function executarFluxoCiot(passos) {
     }
 
     await passos.registrarEstado("percurso_confirmado");
+    if (!await passos.validarValorTotal()) return false;
+
+    await passos.registrarEstado("emitindo");
+    if (!await passos.emitirCiot()) {
+        return passos.falhar("Botao Salvar e emitir CIOT nao encontrado ou indisponivel");
+    }
+
+    await passos.registrarEstado("emitido");
     return true;
 }

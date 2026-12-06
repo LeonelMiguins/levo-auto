@@ -11,7 +11,7 @@ const TIMEOUT_RECEITA_MS = 60000;
 const INTERVALO_BUSCA_MS = 150;
 const PAUSA_POS_CLIQUE_MS = 450;
 const TEMPO_MINIMO_BUSCA_GRUPO_MS = 3500;
-const TEMPO_VALIDACAO_TOMADOR_MS = 15000;
+const TEMPO_VALIDACAO_TOMADOR_MS = 5000;
 
 export function instalarProtecaoEmissaoDestinatario() {
     if (window.__levoAutoProtecaoDestinatarioInstalada) return;
@@ -1081,24 +1081,51 @@ async function clicarProximoDocumentosCarga(pendente) {
 }
 
 async function confirmarDadosCteCarregados(pendente) {
-    const carregou = await aguardarTextoNaTela("CONFIRA OS DADOS DO CTE", TIMEOUT_RECEITA_MS);
+    const prazoInicial = Math.min(8000, TIMEOUT_RECEITA_MS);
+    let modalConferencia = await aguardarModalPorTexto("CONFIRA OS DADOS DO CTE", prazoInicial);
 
-    if (!carregou) {
+    // Em algumas versões do portal o primeiro clique no Próximo é ignorado
+    // enquanto o formulário termina de atualizar após a importação dos XMLs.
+    // Só repete quando o modal de carga continua ativo, sem carregamento nem
+    // erros de validação visíveis; assim não avança com dados inválidos.
+    if (!modalConferencia) {
+        const modalCarga = encontrarModalDadosCarga();
+        const errosFormulario = listarErrosFormulario(modalCarga);
+        const botaoProximo = encontrarBotaoProximoDocumentosCarga();
+        const podeRepetirClique = Boolean(
+            modalCarga &&
+            botaoProximo &&
+            !existemIndicadoresCarregamento(modalCarga) &&
+            errosFormulario.length === 0
+        );
+
+        if (podeRepetirClique) {
+            console.warn("O portal permaneceu em Informe os dados da carga; tentando Próximo novamente.");
+            await clicarElemento(botaoProximo);
+            modalConferencia = await aguardarModalPorTexto(
+                "CONFIRA OS DADOS DO CTE",
+                Math.max(0, TIMEOUT_RECEITA_MS - prazoInicial)
+            );
+        }
+    }
+
+    if (!modalConferencia) {
+        const modalCarga = encontrarModalDadosCarga();
         console.warn("Tela Confira os dados do CTe nao carregou apos importar XMLs.", {
             pendente,
+            modalDadosCargaAindaVisivel: Boolean(modalCarga),
+            errosFormulario: listarErrosFormulario(modalCarga),
+            modaisVisiveis: listarModaisVisiveis(),
             camposVisiveis: listarCamposVisiveis(),
             botoesVisiveis: listarBotoesVisiveis()
         });
         return false;
     }
 
-    if (!await validarDestinatarioDoXml(pendente)) return false;
-
-    const tomadorValido = await validarTomadorCarregadoPeloXml(pendente);
-
-    if (tomadorValido === "calculadora_iniciada") return true;
-
-    if (!tomadorValido) return false;
+    if (!await validarDestinatarioDoXml(pendente, modalConferencia)) return false;
+    console.log("Destinatario do XML confirmado na tela Confira os dados do CTe.", {
+        destinatario: obterTextoCampo(encontrarCampoDestinatario())
+    });
 
     const pendenteAtualizado = {
         ...pendente,
@@ -1115,14 +1142,40 @@ async function confirmarDadosCteCarregados(pendente) {
         [STORAGE_KEYS.simplesCtePendente]: pendenteAtualizado
     });
 
-    console.log("Dados do CTe carregados pelo Simples CTE. Seguindo sem preencher produtor manualmente.");
+    const tomador = obterTextoCampo(encontrarCampoTomador());
+    console.log("Destinatario confirmado; seguindo imediatamente para a calculadora de frete.", {
+        tomadorInformado: Boolean(tomador),
+        tomador
+    });
 
     await sleep(PAUSA_POS_CLIQUE_MS);
     await clicarBotaoCalculadoraFrete(pendenteAtualizado);
     return true;
 }
 
-async function validarTomadorCarregadoPeloXml(pendente) {
+function listarErrosFormulario(modal) {
+    if (!modal) return [];
+
+    const mensagens = Array.from(modal.querySelectorAll(
+        ".MuiAlert-standardError, [data-severity='error'], .MuiFormHelperText-root.Mui-error, [aria-invalid='true']"
+    ))
+        .filter(isVisivel)
+        .map((elemento) => textoLimpo(
+            elemento.getAttribute("aria-invalid") === "true"
+                ? elemento.getAttribute("aria-label") || elemento.value || elemento.textContent
+                : elemento.textContent
+        ))
+        .filter(Boolean);
+
+    return [...new Set(mensagens)].slice(0, 10);
+}
+
+async function validarTomadorCarregadoPeloXml(pendente, modalConferencia) {
+    if (!modalConfiraDadosCteEstaAtivo(modalConferencia)) {
+        console.warn("Validacao do Tomador ignorada porque a tela Confira os dados do CTe nao esta ativa.");
+        return false;
+    }
+
     const campo = await aguardarCampoTomador(TIMEOUT_AUTOCOMPLETE_MS);
 
     if (!campo) {
@@ -1141,6 +1194,10 @@ async function validarTomadorCarregadoPeloXml(pendente) {
     );
 
     if (!validacao.valido) {
+        console.warn("Tomador do XML ainda nao estava pronto; preenchendo o produtor no campo Tomador.", {
+            valorAtual: validacao.valor,
+            produtorEsperado
+        });
         const produtorSelecionado = await preencherProdutorTomador(pendente);
 
         if (produtorSelecionado) return "calculadora_iniciada";
@@ -1158,7 +1215,12 @@ async function validarTomadorCarregadoPeloXml(pendente) {
     return true;
 }
 
-async function validarDestinatarioDoXml(pendente) {
+async function validarDestinatarioDoXml(pendente, modalConferencia) {
+    if (!modalConfiraDadosCteEstaAtivo(modalConferencia)) {
+        console.warn("Validacao do Destinatario ignorada porque a tela Confira os dados do CTe nao esta ativa.");
+        return false;
+    }
+
     const campo = await aguardarCampoDestinatario(TIMEOUT_AUTOCOMPLETE_MS);
     const nomesXml = obterNomesProdutoresXml(pendente);
 
@@ -1193,6 +1255,14 @@ async function validarDestinatarioDoXml(pendente) {
         destinatarioPreenchido: Boolean(obterTextoCampo(encontrarCampoDestinatario()))
     });
     return false;
+}
+
+function modalConfiraDadosCteEstaAtivo(modal) {
+    return Boolean(
+        modal &&
+        isVisivel(modal) &&
+        normalizar(modal.innerText || modal.textContent || "").includes("CONFIRA OS DADOS DO CTE")
+    );
 }
 
 function obterNomesProdutoresXml(pendente) {
@@ -1706,7 +1776,7 @@ async function aguardarBotaoCalculadoraFrete(timeout) {
 
 function encontrarBotaoCalculadoraFrete() {
     const botoesPorIcone = Array.from(document.querySelectorAll(
-        "svg[data-icon-name='line-calculator-solid'], svg[data-icon-name*='calculator']"
+        "svg[data-icon-name='line-calculator-regular'], svg[data-icon-name='line-calculator-solid'], svg[data-icon-name*='calculator']"
     ))
         .map((icone) => icone.closest("button, [role='button'], .MuiButtonBase-root"))
         .filter(Boolean)
@@ -2565,19 +2635,42 @@ async function aguardarElementoPorSeletor(seletor, timeout) {
     return null;
 }
 
-async function aguardarTextoNaTela(texto, timeout) {
+function listarModaisVisiveis() {
+    return Array.from(document.querySelectorAll(
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, .MuiDialog-paper, #modal-root"
+    ))
+        .filter(isVisivel)
+        .slice(0, 10)
+        .map((modal) => ({
+            titulo: textoLimpo(modal.querySelector("h1, h2, h3, h4, [role='heading']")?.textContent || ""),
+            texto: textoLimpo(modal.innerText || modal.textContent).slice(0, 240),
+            role: modal.getAttribute("role") || "",
+            id: modal.id || ""
+        }));
+}
+
+async function aguardarModalPorTexto(texto, timeout) {
     const inicio = Date.now();
     const textoBusca = normalizar(texto);
+    const seletorModais = [
+        "[role='dialog']",
+        "[aria-modal='true']",
+        ".MuiDialog-root",
+        ".MuiDialog-paper",
+        "#modal-root"
+    ].join(",");
 
     while (Date.now() - inicio < timeout) {
-        if (normalizar(document.body?.innerText || "").includes(textoBusca)) {
-            return true;
-        }
+        const modal = Array.from(document.querySelectorAll(seletorModais))
+            .filter(isVisivel)
+            .filter((elemento) => normalizar(elemento.innerText || elemento.textContent || "").includes(textoBusca))
+            .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length)[0];
 
-        await sleep(500);
+        if (modal) return modal;
+        await sleep(250);
     }
 
-    return false;
+    return null;
 }
 
 function encontrarElementoPorTexto(texto) {

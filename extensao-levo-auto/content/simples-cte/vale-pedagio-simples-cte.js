@@ -253,18 +253,33 @@ function inserirBotaoAutoPreencher(modalViagem) {
 
     botao.addEventListener("click", async () => {
         botao.disabled = true;
-        const viagemOk = await validarDadosViagemAntesDoBotao(modalViagem);
-        if (!viagemOk) {
-            atualizarBotaoErro(botao, "Confira placa/operação");
-            botao.disabled = false;
-            return;
+        try {
+            const viagemOk = await validarDadosViagemAntesDoBotao(modalViagem);
+            if (!viagemOk) {
+                atualizarBotaoErro(botao, "Confira placa/operação");
+                return;
+            }
+
+            await executarPreenchimentoValePedagio(null, botao, modalViagem);
+        } catch (error) {
+            if (contextoExtensaoInvalidado(error)) {
+                atualizarBotaoErro(botao, "Atualize a página e tente novamente");
+                console.warn("A aba do Simples CTE está usando uma versão antiga da extensão. Atualize a página antes de iniciar o CIOT/MDFe.");
+                return;
+            }
+
+            atualizarBotaoErro(botao, "Erro no script");
+            console.error("Erro ao iniciar a automacao de Vale-Pedagio/CIOT.", error);
         }
-        await executarPreenchimentoValePedagio(null, botao, modalViagem);
     });
 
     botaoInformarVale.insertAdjacentElement("afterend", botao);
 
     return true;
+}
+
+function contextoExtensaoInvalidado(error) {
+    return /extension context invalidated/i.test(String(error?.message || error || ""));
 }
 
 function criarBotaoAutoPreencher() {
@@ -828,6 +843,8 @@ async function iniciarEmissaoNovoCiot(modalViagem) {
         aguardarPercurso: () => aguardarModalPercursoCiot(TIMEOUT_AUTOCOMPLETE_MS),
         preencherDistanciaPercurso: preencherDistanciaPercorridaCiot,
         avancarAposPercurso: avancarEtapaCiot,
+        validarValorTotal: validarValorTotalCiot,
+        emitirCiot: emitirCiotValidado,
         async falhar(mensagem) {
             await registrarEstadoCiot("erro", mensagem);
             console.warn(mensagem);
@@ -843,6 +860,82 @@ async function avancarEtapaCiot(modal) {
     await clicarElemento(botao);
     await sleep(250);
     return true;
+}
+
+async function validarValorTotalCiot() {
+    const inicio = Date.now();
+    let modal = null;
+    let campoValor = null;
+    let valorResumo = "";
+    let valorInput = "";
+
+    while (Date.now() - inicio < TIMEOUT_AUTOCOMPLETE_MS) {
+        modal = Array.from(document.querySelectorAll("[role='dialog'], .MuiDialog-paper"))
+            .filter(isVisivel)
+            .find((elemento) => elemento.querySelector("input[placeholder='Informe o valor total']")) || null;
+
+        if (modal) {
+            campoValor = modal.querySelector("input[placeholder='Informe o valor total']");
+            valorInput = campoValor?.value || campoValor?.getAttribute("value") || "";
+            const spansValor = Array.from(modal.querySelectorAll("span[class*='Typography-titleMD'], span"))
+                .filter(isVisivel)
+                .map((elemento) => textoLimpo(elemento.textContent).replace(/\u00a0/g, " "))
+                .filter((texto) => /^R\$\s*[\d.]+(?:,\d{2})$/.test(texto));
+            valorResumo = spansValor.find((texto) => converterValorParaCentavos(texto) !== null) || "";
+
+            if (campoValor && valorResumo) break;
+        }
+
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    const resumoCentavos = converterValorParaCentavos(valorResumo);
+    const inputCentavos = converterValorParaCentavos(valorInput);
+    if (resumoCentavos === null || inputCentavos === null) {
+        const aviso = `CIOT nao emitido: nao foi possivel conferir o valor total (resumo: ${valorResumo || "nao encontrado"}; campo: ${valorInput || "nao encontrado"}).`;
+        await registrarAvisoCiot(aviso);
+        console.warn(aviso, { modalEncontrado: Boolean(modal) });
+        return false;
+    }
+
+    if (resumoCentavos !== inputCentavos) {
+        const aviso = `CIOT nao emitido: valor do resumo ${valorResumo} difere do campo Informe o valor total ${valorInput}.`;
+        await registrarAvisoCiot(aviso);
+        console.warn(aviso, { valorResumoCentavos: resumoCentavos, valorCampoCentavos: inputCentavos });
+        return false;
+    }
+
+    console.log("Valor total do CIOT confere com o resumo.", { valor: valorInput });
+    return true;
+}
+
+function converterValorParaCentavos(valor) {
+    const numero = converterNumeroBr(valor);
+    return Number.isFinite(numero) ? Math.round(numero * 100) : null;
+}
+
+async function emitirCiotValidado() {
+    const inicio = Date.now();
+
+    while (Date.now() - inicio < TIMEOUT_AUTOCOMPLETE_MS) {
+        const modal = Array.from(document.querySelectorAll("[role='dialog'], .MuiDialog-paper"))
+            .filter(isVisivel)
+            .find((elemento) => elemento.querySelector("input[placeholder='Informe o valor total']"));
+        const botao = Array.from(modal?.querySelectorAll("button[type='submit']") || [])
+            .filter(isVisivel)
+            .find((elemento) => !elemento.disabled && elemento.getAttribute("aria-disabled") !== "true" &&
+                normalizarBusca(elemento.textContent).includes("SALVAR E EMITIR CIOT"));
+
+        if (botao) {
+            await clicarElemento(botao);
+            console.log("CIOT emitido apos conferir o valor total.");
+            return true;
+        }
+
+        await sleep(INTERVALO_BUSCA_MS);
+    }
+
+    return false;
 }
 
 async function aguardarModalPercursoCiot(timeout) {
