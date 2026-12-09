@@ -8,6 +8,7 @@ const TIMEOUT_CTE_MS = 8000;
 const TIMEOUT_AUTOCOMPLETE_MS = 12000;
 const TIMEOUT_CALCULADORA_MS = 12000;
 const TIMEOUT_RECEITA_MS = 60000;
+const TIMEOUT_TRANSICAO_CTE_MS = 15000;
 const INTERVALO_BUSCA_MS = 150;
 const PAUSA_POS_CLIQUE_MS = 450;
 const TEMPO_MINIMO_BUSCA_GRUPO_MS = 3500;
@@ -19,16 +20,21 @@ export function instalarProtecaoEmissaoDestinatario() {
     window.__levoAutoProtecaoDestinatarioInstalada = true;
     document.addEventListener("click", (event) => {
         const botao = event.target?.closest?.("button, [role='button'], .MuiButtonBase-root");
+        const textoBotao = normalizar(botao?.textContent || "");
+        const ehBotaoSalvarEmitirCte = botao?.id === "tour-botao-submit" || textoBotao === "SALVAR E EMITIR";
 
-        if (!botao || !normalizar(botao.textContent).includes("SALVAR E EMITIR")) return;
+        // O submit do CIOT tambem se chama "Salvar e emitir CIOT"; a protecao
+        // de destinatario deve bloquear apenas a emissao do CTe.
+        if (!ehBotaoSalvarEmitirCte) return;
         if (destinatarioValido()) return;
 
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
-        console.error("Emissao do CTe bloqueada: o campo Destinatario esta vazio ou como DIVERSOS.", {
-            destinatario: obterTextoCampo(encontrarCampoDestinatario())
-        });
+        console.error("Emissao do CTe bloqueada: o campo Destinatario esta vazio ou como DIVERSOS. " + JSON.stringify({
+            destinatario: obterTextoCampo(encontrarCampoDestinatario()),
+            campoEncontrado: Boolean(encontrarCampoDestinatario())
+        }));
     }, true);
 }
 
@@ -780,7 +786,7 @@ function modalDadosCargaEstaNaTela(texto = document.body?.innerText || "") {
 
 function encontrarModalDadosCarga() {
     return Array.from(document.querySelectorAll(
-        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, #cadastroCteDialog, #modal-root"
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, #cadastroCteDialog, #modal-root, form"
     ))
         .filter(isVisivel)
         .filter((modal) => modalDadosCargaEstaNaTela(modal.innerText || modal.textContent || ""))
@@ -1071,54 +1077,48 @@ async function clicarProximoDocumentosCarga(pendente) {
         [STORAGE_KEYS.simplesCtePendente]: pendenteAtualizado
     });
 
-    console.log("Botao Proximo do modal Informe os documentos da carga clicado.", {
-        botao: textoLimpo(botao.textContent)
-    });
+    console.log("Primeiro clique em Proximo executado no modal Informe os dados da carga.");
 
-    await sleep(PAUSA_POS_CLIQUE_MS);
+    // Em zooms maiores, o primeiro clique pode apenas rolar o modal até o
+    // botão. Aguarda um segundo e repete somente se a tela de carga continuar
+    // aberta, evitando atingir um botão da etapa seguinte.
+    await sleep(1000);
+    const modalCargaAindaAberto = encontrarModalDadosCarga();
+    const errosFormulario = listarErrosFormulario(modalCargaAindaAberto);
+
+    if (
+        modalCargaAindaAberto &&
+        errosFormulario.length === 0 &&
+        !existemIndicadoresCarregamento(modalCargaAindaAberto)
+    ) {
+        const botaoProximoNovamente = encontrarBotaoProximoDocumentosCarga();
+
+        if (botaoProximoNovamente) {
+            console.warn("A tela de carga continua aberta após 1 segundo; repetindo o clique em Próximo.");
+            await clicarElemento(botaoProximoNovamente);
+        }
+    }
+
     await confirmarDadosCteCarregados(pendenteAtualizado);
     return true;
 }
 
 async function confirmarDadosCteCarregados(pendente) {
-    const prazoInicial = Math.min(8000, TIMEOUT_RECEITA_MS);
-    let modalConferencia = await aguardarModalPorTexto("CONFIRA OS DADOS DO CTE", prazoInicial);
-
-    // Em algumas versões do portal o primeiro clique no Próximo é ignorado
-    // enquanto o formulário termina de atualizar após a importação dos XMLs.
-    // Só repete quando o modal de carga continua ativo, sem carregamento nem
-    // erros de validação visíveis; assim não avança com dados inválidos.
-    if (!modalConferencia) {
-        const modalCarga = encontrarModalDadosCarga();
-        const errosFormulario = listarErrosFormulario(modalCarga);
-        const botaoProximo = encontrarBotaoProximoDocumentosCarga();
-        const podeRepetirClique = Boolean(
-            modalCarga &&
-            botaoProximo &&
-            !existemIndicadoresCarregamento(modalCarga) &&
-            errosFormulario.length === 0
-        );
-
-        if (podeRepetirClique) {
-            console.warn("O portal permaneceu em Informe os dados da carga; tentando Próximo novamente.");
-            await clicarElemento(botaoProximo);
-            modalConferencia = await aguardarModalPorTexto(
-                "CONFIRA OS DADOS DO CTE",
-                Math.max(0, TIMEOUT_RECEITA_MS - prazoInicial)
-            );
-        }
-    }
+    const modalConferencia = await aguardarModalPorTexto(
+        "CONFIRA OS DADOS DO CTE",
+        TIMEOUT_TRANSICAO_CTE_MS
+    );
 
     if (!modalConferencia) {
         const modalCarga = encontrarModalDadosCarga();
-        console.warn("Tela Confira os dados do CTe nao carregou apos importar XMLs.", {
-            pendente,
+        console.warn("Tela Confira os dados do CTe nao carregou apos importar XMLs.", JSON.stringify({
+            etapa: pendente.etapa,
             modalDadosCargaAindaVisivel: Boolean(modalCarga),
             errosFormulario: listarErrosFormulario(modalCarga),
             modaisVisiveis: listarModaisVisiveis(),
             camposVisiveis: listarCamposVisiveis(),
             botoesVisiveis: listarBotoesVisiveis()
-        });
+        }));
         return false;
     }
 
@@ -1230,11 +1230,11 @@ async function validarDestinatarioDoXml(pendente, modalConferencia) {
             campo ? "Nome do produtor nao encontrado nos XMLs" : "Campo Destinatario nao encontrado",
             obterTextoCampo(campo)
         );
-        console.error("CTe bloqueado: nao foi possivel validar o nome do Destinatario com os XMLs.", {
+        console.error("CTe bloqueado: nao foi possivel validar o nome do Destinatario com os XMLs. " + JSON.stringify({
             quantidadeProdutoresXml: nomesXml.length,
             campoEncontrado: Boolean(campo),
-            destinatarioPreenchido: Boolean(obterTextoCampo(campo))
-        });
+            destinatario: obterTextoCampo(campo)
+        }));
         return false;
     }
 
@@ -1250,10 +1250,11 @@ async function validarDestinatarioDoXml(pendente, modalConferencia) {
         "Destinatario vazio, DIVERSOS ou sem nome identico ao produtor dos XMLs",
         obterTextoCampo(encontrarCampoDestinatario())
     );
-    console.error("CTe bloqueado: nenhum cadastro possui nome completo identico ao produtor dos XMLs.", {
+    console.error("CTe bloqueado: nenhum cadastro possui nome completo identico ao produtor dos XMLs. " + JSON.stringify({
         quantidadeProdutoresXml: nomesXml.length,
-        destinatarioPreenchido: Boolean(obterTextoCampo(encontrarCampoDestinatario()))
-    });
+        destinatario: obterTextoCampo(encontrarCampoDestinatario()),
+        produtoresEsperados: nomesXml
+    }));
     return false;
 }
 
@@ -1609,10 +1610,10 @@ async function preencherCalculadoraFrete(pendente) {
         },
         async abrirInformacoesAdicionais() {
             const ok = await clicarInformacoesAdicionais();
-            if (!ok) console.warn("Botao Informacoes adicionais nao encontrado apos confirmar frete.", {
-                pendente,
+            if (!ok) console.warn("Botao Informacoes adicionais nao encontrado apos confirmar frete. " + JSON.stringify({
+                etapa: pendente.etapa,
                 botoesVisiveis: listarBotoesVisiveis()
-            });
+            }));
             return ok;
         },
         preencherObservacao: (distancia) => preencherObservacaoGeralComKm(pendente, distancia)
@@ -1693,6 +1694,26 @@ async function finalizarCteSeAutoconfirmar(pendente) {
     }
 
     await clicarElemento(botao);
+    await sleep(1000);
+
+    // No zoom maior, o primeiro clique pode apenas reposicionar o modal na
+    // tela. Repete somente se o mesmo comando ainda estiver disponível e o
+    // portal não estiver processando o envio.
+    const botaoEmitirNovamente = encontrarBotaoSalvarEmitirCte();
+    const modalEmissao = botaoEmitirNovamente?.closest(
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-paper, form"
+    );
+
+    if (
+        botaoEmitirNovamente &&
+        isVisivel(botaoEmitirNovamente) &&
+        !botaoEmitirNovamente.disabled &&
+        botaoEmitirNovamente.getAttribute("aria-disabled") !== "true" &&
+        !existemIndicadoresCarregamento(modalEmissao || document)
+    ) {
+        console.warn("Salvar e emitir CTe continua disponivel apos 1 segundo; repetindo o clique.");
+        await clicarElemento(botaoEmitirNovamente);
+    }
 
     await chrome.storage.local.set({
         [STORAGE_KEYS.simplesCtePendente]: {
@@ -2186,6 +2207,12 @@ function encontrarBotaoInformacoesAdicionais() {
         return porTesteId;
     }
 
+    const porAcoesFinais = Array.from(document.querySelectorAll("#tour-acoes-finais button"))
+        .filter(isVisivel)
+        .find((botao) => !botao.disabled && normalizar(botao.textContent) === "INFORMACOES ADICIONAIS");
+
+    if (porAcoesFinais) return porAcoesFinais;
+
     return encontrarBotaoPorTextos(["INFORMACOES ADICIONAIS"]);
 }
 
@@ -2637,7 +2664,7 @@ async function aguardarElementoPorSeletor(seletor, timeout) {
 
 function listarModaisVisiveis() {
     return Array.from(document.querySelectorAll(
-        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, .MuiDialog-paper, #modal-root"
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, .MuiDialog-paper, #modal-root, form"
     ))
         .filter(isVisivel)
         .slice(0, 10)
@@ -2657,7 +2684,8 @@ async function aguardarModalPorTexto(texto, timeout) {
         "[aria-modal='true']",
         ".MuiDialog-root",
         ".MuiDialog-paper",
-        "#modal-root"
+        "#modal-root",
+        "form"
     ].join(",");
 
     while (Date.now() - inicio < timeout) {

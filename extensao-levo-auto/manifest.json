@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LEVO AUTO",
-  "version": "4.5",
-  "description": "Extensão de automação do SIMPLES CTE",
+  "version": "4.6",
+  "description": "Extensão de automação do SIMPLES CTE / REPOM",
 
   "permissions": [
     "activeTab",

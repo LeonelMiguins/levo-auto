@@ -18,14 +18,14 @@ export async function redirecionarErroParaLogin() {
 
     if (pedidoLogin?.etapa && pedidoLogin.etapa !== "inicio") {
         await limparPedidoAutoLogin();
-        console.warn("Repom recusou uma etapa do login. Auto-login desativado para evitar loop.", {
+        console.warn("Repom recusou uma etapa do login. Auto-login desativado para evitar loop. " + JSON.stringify({
             etapa: pedidoLogin.etapa
-        });
+        }));
     }
 
-    console.warn("Repom retornou pagina de erro. Redirecionando para login.", {
+    console.warn("Repom retornou pagina de erro. Redirecionando para login. " + JSON.stringify({
         pareceErroDePerfil
-    });
+    }));
     location.href = URLS.repomLogin;
     return true;
 }

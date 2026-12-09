@@ -1,5 +1,6 @@
 import { STORAGE_KEYS } from "../../shared/constants.js";
 import { normalizar } from "../../shared/text.js";
+import { mostrarNotificacaoNativa } from "../../shared/notificacoes.js";
 import { executarFluxoValePedagio } from "./flows/vale-pedagio-flow.js";
 import { executarFluxoCiot } from "./flows/ciot-flow.js";
 
@@ -335,6 +336,10 @@ async function executarPreenchimentoValePedagio(modal, botao, modalViagem = null
                 if (!botaoCiot) return false;
 
                 botaoCiot.click();
+                void mostrarNotificacaoNativa({
+                    titulo: "CIOT iniciado",
+                    mensagem: "O formulário de emissão do CIOT foi aberto no Simples CTE."
+                });
                 return iniciarEmissaoNovoCiot(modalViagem);
             },
             falhar: (mensagem, dados) => {
