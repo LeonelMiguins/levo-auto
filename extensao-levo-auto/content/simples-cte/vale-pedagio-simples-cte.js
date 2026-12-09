@@ -305,6 +305,7 @@ function criarBotaoAutoPreencher() {
 }
 
 async function executarPreenchimentoValePedagio(modal, botao, modalViagem = null) {
+    console.info("MDF-e/CIOT iniciado.");
     try {
         await executarFluxoValePedagio({
             atualizarStatus: (texto) => atualizarBotaoProcessando(botao, texto),
@@ -899,14 +900,18 @@ async function validarValorTotalCiot() {
     if (resumoCentavos === null || inputCentavos === null) {
         const aviso = `CIOT nao emitido: nao foi possivel conferir o valor total (resumo: ${valorResumo || "nao encontrado"}; campo: ${valorInput || "nao encontrado"}).`;
         await registrarAvisoCiot(aviso);
-        console.warn(aviso, { modalEncontrado: Boolean(modal) });
+        const detalhes = { modalEncontrado: Boolean(modal) };
+        console.warn(`${aviso} ${JSON.stringify(detalhes)}`);
+        notificarAvisoCiot(aviso, "levo-ciot-valor-indisponivel");
         return false;
     }
 
     if (resumoCentavos !== inputCentavos) {
         const aviso = `CIOT nao emitido: valor do resumo ${valorResumo} difere do campo Informe o valor total ${valorInput}.`;
         await registrarAvisoCiot(aviso);
-        console.warn(aviso, { valorResumoCentavos: resumoCentavos, valorCampoCentavos: inputCentavos });
+        const detalhes = { valorResumoCentavos: resumoCentavos, valorCampoCentavos: inputCentavos };
+        console.warn(`${aviso} ${JSON.stringify(detalhes)}`);
+        notificarAvisoCiot(aviso, "levo-ciot-valor-divergente");
         return false;
     }
 
@@ -1115,6 +1120,14 @@ async function registrarAvisoCiot(ciotAviso) {
     });
 }
 
+function notificarAvisoCiot(mensagem, id) {
+    void mostrarNotificacaoNativa({
+        titulo: "LEVO AUTO — CIOT",
+        mensagem,
+        id
+    });
+}
+
 async function conferirDadosOperacaoCiot(modal) {
     const storage = await chrome.storage.local.get([
         STORAGE_KEYS.servicoAtual,
@@ -1129,9 +1142,10 @@ async function conferirDadosOperacaoCiot(modal) {
     const pesoEsperado = obterPesoEsperadoCiot(pendente, grupo, servico);
     const campoPlaca = encontrarCampoRotulado(modal, "VEICULO TRACAO", "input[role='combobox']");
     const campoPeso = encontrarCampoRotulado(modal, "PESO DA CARGA", "input:not([type='checkbox'])");
-    const placaAtual = normalizarPlaca(campoPlaca?.value || "");
+    const placaAtualTexto = textoLimpo(campoPlaca?.value || "");
+    const placaAtual = normalizarPlaca(placaAtualTexto.split(/\s+-\s+/)[0]);
     const pesoAtual = converterNumeroBr(campoPeso?.value);
-    const placaOk = Boolean(placaEsperada && placaAtual.includes(placaEsperada));
+    const placaOk = Boolean(placaEsperada && placaAtual === placaEsperada);
     const pesoOk = Number.isFinite(pesoEsperado) && Number.isFinite(pesoAtual) && pesoAtual === pesoEsperado;
 
     if (!placaOk || !pesoOk) {
@@ -1140,12 +1154,18 @@ async function conferirDadosOperacaoCiot(modal) {
         if (!pesoOk) motivos.push(`peso esperado ${Number.isFinite(pesoEsperado) ? pesoEsperado : "indisponivel"} kg, encontrado ${textoLimpo(campoPeso?.value) || "vazio"}`);
         const aviso = `Divergência de dados do CIOT: ${motivos.join("; ")}`;
         await registrarAvisoCiot(aviso);
-        console.warn("Aviso de CIOT: placa ou peso diverge dos dados do CTE; continuando a automacao.", {
+        const dadosDivergentes = [!placaOk && "placa", !pesoOk && "peso"].filter(Boolean);
+        const mensagemAviso = `Aviso de CIOT: ${dadosDivergentes.join(" e ")} diverge${dadosDivergentes.length > 1 ? "m" : ""} dos dados do CTE; continuando a automacao.`;
+        const detalhes = {
             placaEsperada,
-            placaAtual: campoPlaca?.value || "",
+            placaAtual: placaAtualTexto,
+            placaOk,
             pesoEsperado,
-            pesoAtual: campoPeso?.value || ""
-        });
+            pesoAtual: campoPeso?.value || "",
+            pesoOk
+        };
+        console.warn(`${mensagemAviso} ${JSON.stringify(detalhes)}`);
+        notificarAvisoCiot(`${mensagemAviso} ${aviso}`, "levo-ciot-placa-peso-divergente");
     }
 
     return true;

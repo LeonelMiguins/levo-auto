@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from "../../shared/constants.js";
+import { mostrarNotificacaoNativa } from "../../shared/notificacoes.js";
 import { normalizar } from "../../shared/text.js";
 import { executarFluxoFrete } from "./flows/frete-flow.js";
 import { executarFluxoEmissaoCte } from "./flows/cte-emissao-flow.js";
@@ -1094,7 +1095,13 @@ async function clicarProximoDocumentosCarga(pendente) {
         const botaoProximoNovamente = encontrarBotaoProximoDocumentosCarga();
 
         if (botaoProximoNovamente) {
-            console.warn("A tela de carga continua aberta após 1 segundo; repetindo o clique em Próximo.");
+            const aviso = "A tela de carga continua aberta após 1 segundo; repetindo o clique em Próximo.";
+            console.warn(aviso);
+            void mostrarNotificacaoNativa({
+                titulo: "LEVO AUTO — CTe",
+                mensagem: aviso,
+                id: "levo-cte-repetir-proximo"
+            });
             await clicarElemento(botaoProximoNovamente);
         }
     }
@@ -1725,7 +1732,7 @@ async function finalizarCteSeAutoconfirmar(pendente) {
         }
     });
 
-    console.log("CTE salvo e emitido automaticamente.");
+    console.info("CTe finalizado: Salvar e emitir foi concluído.");
     return true;
 }
 

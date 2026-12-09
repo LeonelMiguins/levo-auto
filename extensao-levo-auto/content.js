@@ -1,4 +1,7 @@
 (async () => {
+    const { instalarCapturaLogsProcesso } = await import(chrome.runtime.getURL("shared/captura-logs.js"));
+    instalarCapturaLogsProcesso();
+
     if (window.__pedagioAutoContentRodando) {
         console.warn("Pedagio Auto ja esta rodando nesta pagina. Ignorando execucao duplicada.");
         return;

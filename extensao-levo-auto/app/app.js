@@ -1,6 +1,7 @@
 import { formatarHora, formatarKm, formatarMoeda, formatarNumero, valorExiste } from "../shared/formatters.js";
 import { STORAGE_KEYS } from "../shared/constants.js";
 import { mostrarNotificacaoNativa } from "../shared/notificacoes.js";
+import { instalarCapturaLogsProcesso } from "../shared/captura-logs.js";
 import { normalizar } from "../shared/text.js";
 import { carregarJson, carregarUsuarios, normalizarUsuarios } from "./services/data-service.js";
 import { abrirOuReutilizarAbaSimplesCte } from "./services/cte-launcher.js";
@@ -62,6 +63,7 @@ const resumo = {
 };
 
 const repomEmitido = {
+    card: $("#pedagioCard"),
     numeroPedagio: $("#repomNumeroPedagio"),
     meioPagamento: $("#repomMeioPagamento"),
     valor: $("#repomValor"),
@@ -73,6 +75,7 @@ const processo = {
     logs: $("#processLogs")
 };
 
+instalarCapturaLogsProcesso();
 iniciar();
 
 async function iniciar() {
@@ -210,6 +213,7 @@ async function importarXmls(event) {
         const servico = montarServico(estado.nfs, criarContextoServico());
 
         await limparEtapasAutomacao();
+        await chrome.storage.local.remove(STORAGE_KEYS.logsProcesso);
         aplicarPedagioEmitido(null);
         aplicarServicoNaTela(servico);
         await salvarServicoAtual(servico);
@@ -237,6 +241,7 @@ async function importarXmls(event) {
 }
 
 function aplicarServicoNaTela(servico) {
+    $("#appView").classList.toggle("xml-carregado", Boolean(servico.nfs?.length));
     campos.placa.value = servico.codigo || servico.caminhao?.placa || "";
     campos.cidade.value = servico.cidade || "";
     campos.nota.value = servico.nota || "";
@@ -291,6 +296,7 @@ async function fazerRepom() {
 
     await salvarServicoRepomPendente(servico, sessao);
     aplicarPedagioEmitido(null);
+    console.info(`Pedágio iniciado para ${servico.cidade}, nota ${servico.nota}.`);
 
     const aba = await abrirOuReutilizarAbaRepom();
     const acao = aba.reutilizada ? "reutilizada" : "aberta";
@@ -357,6 +363,7 @@ async function fazerCte() {
 
     await salvarServicoAtual(servico);
     await salvarSimplesCtePendente(servico, semPedagio ? null : pedagio, sessao);
+    console.info(`CTe iniciado para ${servico.caminhao.transportadora}.`);
 
     const aba = await abrirOuReutilizarAbaSimplesCte();
     const acao = aba.reutilizada ? "reutilizada" : "aberta";
@@ -376,6 +383,7 @@ async function limparTudo() {
     estado.nfs = [];
     estado.grupoCteSelecionadoId = "";
     await limparServicoTemporario();
+    await chrome.storage.local.remove(STORAGE_KEYS.logsProcesso);
 
     Object.values(campos).forEach((campo) => {
         if (campo.type === "checkbox") {
@@ -386,9 +394,11 @@ async function limparTudo() {
     });
     atualizarOpcaoAutoconfirmarRepom();
 
-    Object.values(resumo).forEach((item) => {
+    Object.values(resumo).filter((item) => item !== resumo.produtor).forEach((item) => {
         item.textContent = "-";
     });
+    renderizarProdutores({ resumo: {} });
+    $("#appView").classList.remove("xml-carregado");
 
     aplicarPedagioEmitido(null);
     await atualizarLogsProcesso();
@@ -499,6 +509,7 @@ function atualizarQuandoStorageMudar(changes, areaName) {
     }
 
     if (
+        changes[STORAGE_KEYS.logsProcesso] ||
         changes[STORAGE_KEYS.servicoAtual] ||
         changes[STORAGE_KEYS.repomPendente] ||
         changes[STORAGE_KEYS.simplesCtePendente]
@@ -512,6 +523,14 @@ function atualizarQuandoStorageMudar(changes, areaName) {
 }
 
 function aplicarPedagioEmitido(pedagio) {
+    const temPedagio = Boolean(
+        pedagio?.numeroPedagio &&
+        pedagio?.numeroMeioPagamento &&
+        pedagio?.valor &&
+        pedagio?.empresa
+    );
+    repomEmitido.card.classList.toggle("has-pedagio", temPedagio);
+    repomEmitido.card.classList.toggle("empty", !temPedagio);
     repomEmitido.numeroPedagio.textContent = pedagio?.numeroPedagio || "-";
     repomEmitido.meioPagamento.textContent = pedagio?.numeroMeioPagamento || "-";
     repomEmitido.valor.textContent = formatarValorRepom(pedagio?.valor);
@@ -568,6 +587,16 @@ function atualizarOpcaoAutoconfirmarRepom() {
     campos.autoConfirmar.title = desabilitada
         ? "Indisponivel quando o servico esta marcado sem pedagio"
         : "";
+
+    const autoIniciarIndisponivel = desabilitada || !podeUsarRecursosAdministrador();
+    if (desabilitada) campos.autoIniciarCte.checked = false;
+    campos.autoIniciarCte.disabled = autoIniciarIndisponivel;
+    campos.autoIniciarCte.closest("label")?.classList.toggle("disabled", autoIniciarIndisponivel);
+    campos.autoIniciarCte.title = desabilitada
+        ? "Indisponivel quando o servico esta marcado sem pedagio"
+        : autoIniciarIndisponivel
+            ? "Disponivel somente para administradores"
+            : "";
 }
 
 function aplicarPermissoesAdministrador() {
@@ -579,6 +608,7 @@ function aplicarPermissoesAdministrador() {
         campos.autoIniciarCte,
         "Disponivel somente para administradores"
     );
+    atualizarOpcaoAutoconfirmarRepom();
 }
 
 function aplicarPermissaoCheckboxAdministrador(campo, mensagem) {
@@ -598,96 +628,44 @@ function aplicarPermissaoCheckboxAdministrador(campo, mensagem) {
 async function atualizarLogsProcesso() {
     if (!processo.logs) return;
 
-    const storage = await chrome.storage.local.get([
-        STORAGE_KEYS.servicoAtual,
-        STORAGE_KEYS.repomPendente,
-        STORAGE_KEYS.repomPedagioEmitido,
-        STORAGE_KEYS.simplesCtePendente
-    ]);
-
-    renderizarLogsProcesso({
-        servico: storage[STORAGE_KEYS.servicoAtual],
-        repomPendente: storage[STORAGE_KEYS.repomPendente],
-        pedagio: storage[STORAGE_KEYS.repomPedagioEmitido],
-        cte: storage[STORAGE_KEYS.simplesCtePendente]
-    });
+    const storage = await chrome.storage.local.get(STORAGE_KEYS.logsProcesso);
+    renderizarLogsProcesso(storage[STORAGE_KEYS.logsProcesso] || []);
 }
 
-function renderizarLogsProcesso(dados = {}) {
+function renderizarLogsProcesso(logs = []) {
     if (!processo.logs) return;
-
-    const { servico, repomPendente, pedagio, cte } = dados;
-    const semPedagio = Boolean(servico?.semPedagio || cte?.semPedagio);
-    const cteEtapa = cte?.etapa || "";
-    const ciotEtapa = cte?.ciotEtapa || "";
-    const ciotErro = cte?.ciotErro || "";
-    const ciotAviso = cte?.ciotAviso || "";
-    const produtoresErro = Boolean(cte?.erroProdutores || cte?.erroTomador);
-    const mensagemErroProdutores = cte?.erroTomador || "Tomador vazio ou DIVERSOS";
-    const freteErro = Boolean(cte?.erroFrete || cte?.erroKm);
-    const ciotLogTexto = ciotErro
-        ? `CIOT pausado: ${ciotErro}`
-        : ciotAviso
-            ? `CIOT com aviso: ${ciotAviso}`
-            : ciotEtapa === "percurso_confirmado"
-                ? "CIOT: percurso informado"
-            : ciotEtapa === "emitido"
-                ? "CIOT emitido"
-                : ciotEtapa === "retorno_vazio_marcado"
-                    ? "CIOT conferido; Retorno vazio marcado"
-                    : ciotEtapa
-                        ? "CIOT em andamento"
-                        : "CIOT aguardando";
-    const ciotLogStatus = ciotErro
-        ? "error"
-        : ciotAviso
-            ? "warning"
-            : ["retorno_vazio_marcado", "percurso_confirmado", "emitido"].includes(ciotEtapa)
-                ? "ok"
-                : "pending";
-    const produtoresOk =
-        !produtoresErro &&
-        [
-            "dados_cte_conferidos",
-            "calculadora_frete_clicada",
-            "calculadora_frete_minimo_selecionada",
-            "calculadora_frete_calculada",
-            "informacoes_adicionais_preenchidas",
-            "cte_salvo_emitido"
-        ].includes(cteEtapa);
-
-    const itens = [
-        {
-            texto: "Iniciando automacao",
-            status: servico || repomPendente || cte ? "ok" : "pending"
-        },
-        {
-            texto: semPedagio ? "Pedagio dispensado" : "Pedagio finalizado",
-            status: semPedagio || pedagio?.numeroPedagio ? "ok" : "pending"
-        },
-        {
-            texto: cteEtapa === "cte_salvo_emitido" ? "CTE emitido" : "CTE iniciado",
-            status: cte ? "ok" : "pending"
-        },
-        {
-            texto: produtoresErro ? `Produtores com erro: ${mensagemErroProdutores}` : "Produtores carregados sem erro",
-            status: produtoresErro ? "error" : produtoresOk ? "ok" : "pending"
-        },
-        {
-            texto: freteErro ? "Frete com erro: KM do produtor nao encontrado" : "Valor do frete inserido",
-            status: freteErro ? "error" : ["calculadora_frete_calculada", "informacoes_adicionais_preenchidas", "cte_salvo_emitido"].includes(cteEtapa) ? "ok" : "pending"
-        },
-        {
-            texto: ciotLogTexto,
-            status: ciotLogStatus
-        }
-    ];
+    if (!logs.length) {
+        const vazio = document.createElement("li");
+        vazio.className = "process-log-empty";
+        vazio.textContent = "Nenhum aviso ou erro registrado.";
+        processo.logs.replaceChildren(vazio);
+        return;
+    }
 
     processo.logs.replaceChildren(
-        ...itens.map((item) => {
+        ...logs.map((item) => {
             const linha = document.createElement("li");
-            linha.className = `process-log ${item.status}`;
-            linha.textContent = item.texto;
+            linha.className = `process-log ${item.nivel}`;
+
+            const horario = document.createElement("time");
+            horario.className = "process-log-time";
+            horario.dateTime = new Date(item.criadoEm).toISOString();
+            horario.textContent = new Date(item.criadoEm).toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit"
+            });
+
+            const icone = document.createElement("span");
+            icone.className = "process-log-icon";
+            icone.setAttribute("aria-hidden", "true");
+            icone.textContent = item.nivel === "error" ? "!" : "i";
+
+            const mensagem = document.createElement("span");
+            mensagem.className = "process-log-message";
+            mensagem.textContent = item.mensagem;
+
+            linha.append(horario, icone, mensagem);
             return linha;
         })
     );
@@ -704,6 +682,8 @@ async function aplicarHistoricoUsuario() {
 }
 
 function aplicarHistorico(historico) {
+    if (!repomEmitido.historico) return;
+
     const itens = historico.slice(0, 8);
 
     if (!itens.length) {
@@ -740,33 +720,53 @@ function renderizarProdutores(servico) {
     const grupos = Array.isArray(servico.gruposProdutores) ? servico.gruposProdutores : [];
 
     if (!grupos.length) {
-        resumo.produtor.textContent = servico.resumo?.produtor || "-";
+        const linha = document.createElement("tr");
+        linha.className = "producer-empty-row";
+        const celula = document.createElement("td");
+        celula.colSpan = 7;
+        celula.textContent = servico.resumo?.produtor || "Carregue os XMLs para ver os produtores.";
+        linha.append(celula);
+        resumo.produtor.replaceChildren(linha);
         return;
     }
 
     const selecionado = obterGrupoSelecionado(servico) || grupos[0];
 
     resumo.produtor.replaceChildren(
-        ...grupos.map((grupo) => {
-            const botao = document.createElement("button");
-            const nome = document.createElement("strong");
-            const detalhes = document.createElement("span");
+        ...grupos.map((grupo, indice) => {
+            const linha = document.createElement("tr");
             const selecionadoAtual = grupo.id === selecionado.id;
+            linha.className = selecionadoAtual ? "producer-row selected" : "producer-row";
 
+            const celulaIndice = document.createElement("td");
+            celulaIndice.textContent = String(indice + 1);
+            linha.append(celulaIndice);
+
+            const celulaProdutor = document.createElement("td");
+            const botao = document.createElement("button");
             botao.type = "button";
-            botao.className = `producer-group${selecionadoAtual ? " selected" : ""}`;
+            botao.className = "producer-select";
             botao.dataset.grupoProdutorId = grupo.id;
-            nome.textContent = grupo.produtor || "-";
-            detalhes.textContent = [
-                `${grupo.quantidade || grupo.notas?.length || 0} NF`,
-                grupo.notas?.length ? `Notas ${grupo.notas.join(", ")}` : "",
-                grupo.municipio || grupo.cidade || "",
-                valorExiste(grupo.distanciaPagamento) ? formatarKm(grupo.distanciaPagamento) : ""
-            ].filter(Boolean).join(" | ");
-
-            botao.append(nome, detalhes);
+            botao.setAttribute("aria-pressed", String(selecionadoAtual));
+            botao.textContent = grupo.produtor || "-";
             botao.addEventListener("click", () => selecionarGrupoProdutorCte(grupo.id));
-            return botao;
+            celulaProdutor.append(botao);
+            linha.append(celulaProdutor);
+
+            const valores = [
+                grupo.notas?.join(", ") || "-",
+                grupo.emitente || servico.resumo?.emitente || "-",
+                grupo.municipio || grupo.cidade || "-",
+                valorExiste(grupo.distanciaPagamento) ? formatarKm(grupo.distanciaPagamento) : "-",
+                valorExiste(grupo.pesoTotal) ? formatarNumero(grupo.pesoTotal, "") : "-"
+            ];
+            valores.forEach((valor) => {
+                const celula = document.createElement("td");
+                celula.textContent = valor;
+                linha.append(celula);
+            });
+
+            return linha;
         })
     );
 }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=0.9">
-    <title>Pedagio Auto</title>
+    <title>LEVO AUTO — Automação Simples CTE/Repom</title>
     <link rel="stylesheet" href="app.css">
 </head>
 <body class="bloqueado">
@@ -40,128 +40,162 @@
     </section>
 
     <main id="appView" class="shell">
-        <section class="header">
+        <header class="header">
             <div class="header-brand">
                 <button id="btnMenu" class="ghost menu-toggle" type="button" aria-label="Abrir menu" aria-controls="menuLateral" aria-expanded="false">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                         <path d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
                 </button>
-                <div>
-                <p class="eyebrow">AUTOMAÇÃO REPOM E SIMPLES CTE</p>
-                <h1>LEVO AUTO</h1>
-                <p id="usuarioSessao" class="session-info"></p>
-                </div>
+                <h1 class="brand-title">LEVO AUTO <span>— AUTOMAÇÃO SIMPLES CTE/REPOM</span></h1>
             </div>
             <div class="header-actions">
+                <p id="usuarioSessao" class="session-info"></p>
                 <button id="btnSair" class="ghost" type="button">Sair</button>
             </div>
-        </section>
+        </header>
 
-        <div class="workspace">
-            <div class="main-column">
-                <section class="panel">
-                    <label class="dropzone" for="xmlInput">
-                        <span>Selecionar XML das notas</span>
-                        <small>Voce pode escolher uma ou mais NF-e do mesmo servico.</small>
-                    </label>
-                    <input id="xmlInput" type="file" accept=".xml,text/xml,application/xml" multiple>
-                </section>
+        <section class="dashboard-top" aria-label="Dados do serviço">
+            <section class="xml-panel">
+                <label class="dropzone" for="xmlInput">
+                    <svg class="xml-icon" width="58" height="58" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                        <path d="M13 4h15l10 10v28H13a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+                        <path d="M28 4v11h10M16 25h16M16 31h16M16 37h11" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+                        <text x="24" y="23" text-anchor="middle" font-size="7" font-weight="800" fill="currentColor">XML</text>
+                    </svg>
+                    <span>Carregar XML</span>
+                    <small>Selecione um ou mais arquivos XML (NF-e/CT-e).</small>
+                </label>
+                <input id="xmlInput" type="file" accept=".xml,text/xml,application/xml" multiple>
+            </section>
 
-                <section id="status" class="status empty">
-                    Nenhum XML carregado.
-                </section>
-
-                <section class="grid">
+            <section class="service-panel panel">
+                <div class="service-fields">
                     <label>
-                        Placa / codigo
+                        Placa
                         <input id="placa" autocomplete="off" placeholder="Ex.: MJD9E08">
                         <small id="placaAviso" class="field-alert" hidden>Placa nao encontrada</small>
                     </label>
                     <label>
-                        Cidade destino
+                        Cidade
                         <input id="cidade" autocomplete="off" placeholder="Cidade da NF">
+                        <small id="municipio" class="location-meta">-</small>
                     </label>
-                    <label>
+                    <div class="overview-value">
+                        <span>Empresa</span>
+                        <strong id="emitente">-</strong>
+                    </div>
+                    <div class="overview-value distance-value">
+                        <span>Distância (km)</span>
+                        <strong id="kmPagamento">-</strong>
+                    </div>
+                </div>
+
+                <div class="service-metrics">
+                    <div class="metric-card">
+                        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path d="M3 7h18l-2 13H5L3 7Zm5 0 4-4 4 4M8 11v5m4-5v5m4-5v5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <div><span>Peso total</span><strong id="peso">-</strong></div>
+                    </div>
+                    <div class="metric-card">
+                        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <ellipse cx="8" cy="6" rx="5" ry="2.5"/><path d="M3 6v5c0 1.4 2.2 2.5 5 2.5M13 6v5c0 1.4-2.2 2.5-5 2.5M3 11v5c0 1.4 2.2 2.5 5 2.5"/><ellipse cx="16" cy="15" rx="5" ry="2.5"/><path d="M11 15v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4m-10 0v4"/>
+                        </svg>
+                        <div><span>Valor total</span><strong id="valor">-</strong></div>
+                    </div>
+                </div>
+
+                <div class="manual-fields">
+                    <label class="manual-only-field">
                         Nota inicial
                         <input id="nota" autocomplete="off" placeholder="Numero da primeira NF">
                     </label>
-                    <label>
+                    <label class="manual-only-field">
                         Quantidade
                         <input id="quantidade" type="number" min="0" step="1">
                     </label>
-                </section>
+                    <span id="notas" class="notes-value" hidden></span>
+                </div>
+            </section>
 
-                <section class="panel">
-                    <h2>Dados extraidos</h2>
-                    <dl class="summary">
-                        <div><dt>Produtor</dt><dd id="produtor">-</dd></div>
-                        <div><dt>Empresa emissora</dt><dd id="emitente">-</dd></div>
-                        <div><dt>Municipio</dt><dd id="municipio">-</dd></div>
-                        <div><dt>Distancia ida</dt><dd id="kmPagamento">-</dd></div>
-                        <div><dt>Notas</dt><dd id="notas">-</dd></div>
-                        <div><dt>Peso total</dt><dd id="peso">-</dd></div>
-                        <div><dt>Valor total</dt><dd id="valor">-</dd></div>
+            <aside class="side-column">
+                <section id="pedagioCard" class="pedagio-card empty">
+                    <div class="pedagio-heading">
+                        <span class="pedagio-mark" aria-hidden="true">✓</span>
+                        <h2>Pedágio emitido</h2>
+                    </div>
+                    <dl class="pedagio-values">
+                        <div><dt>Nº Pedágio</dt><dd id="repomNumeroPedagio">-</dd></div>
+                        <div><dt>Nº Meio Pagamento</dt><dd id="repomMeioPagamento">-</dd></div>
+                        <div><dt>Valor Pedágio</dt><dd id="repomValor">-</dd></div>
                     </dl>
+                    <div class="pedagio-company"><dt>Empresa Repom</dt><dd id="repomEmpresa">-</dd></div>
                 </section>
 
-                <section class="panel action-hub">
-                    <h2>Comandos</h2>
-                    <label class="check">
-                        <input id="autoConfirmar" type="checkbox">
-                        <span>Autoconfirmar no Repom</span>
-                    </label>
-                    <label class="check">
-                        <input id="semPedagio" type="checkbox">
-                        <span>Sem pedagio</span>
-                    </label>
-                    <label class="check">
-                        <input id="autoConfirmarCte" type="checkbox">
-                        <span>Autoconfirmar CTE</span>
-                    </label>
-                    <label class="check">
-                        <input id="autoIniciarCte" type="checkbox">
-                        <span>Auto-iniciar CTE após o pedágio</span>
-                    </label>
-                    <div class="button-row">
-                        <button id="btnIniciar" class="primary" type="button" disabled>INICIAR</button>
-                        <button id="btnLimpar" class="icon-trash-button" type="button" aria-label="Limpar dados" title="Limpar dados">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"></path>
-                            </svg>
-                        </button>
-                    </div>
-                </section>
-            </div>
-
-            <aside class="cte-panel">
-                <h2>Pedagio emitido</h2>
-                <dl class="summary cte-summary">
-                    <div><dt>Nº pedagio</dt><dd id="repomNumeroPedagio">-</dd></div>
-                    <div><dt>Nº meio pagamento</dt><dd id="repomMeioPagamento">-</dd></div>
-                    <div><dt>Valor pedagio</dt><dd id="repomValor">-</dd></div>
-                    <div><dt>Empresa Repom</dt><dd id="repomEmpresa">-</dd></div>
-                </dl>
-
-                <section class="process-section">
-                    <h2>Logs do processo</h2>
-                    <ol id="processLogs" class="process-logs" aria-live="polite">
-                        <li class="process-log pending">Iniciando automacao</li>
-                        <li class="process-log pending">Pedagio finalizado</li>
-                        <li class="process-log pending">CTE iniciado</li>
-                        <li class="process-log pending">Produtores carregados sem erro</li>
-                        <li class="process-log pending">Valor do frete inserido</li>
-                    </ol>
-                </section>
-
-                <section class="history-section">
-                    <h2>Historico</h2>
-                    <div id="historicoPedagios" class="history-list">
-                        Nenhum pedagio emitido.
-                    </div>
-                </section>
             </aside>
-        </div>
+        </section>
+
+        <section id="status" class="status empty" role="status" aria-live="polite">
+            Nenhum XML carregado.
+        </section>
+
+        <section class="panel producer-panel">
+            <h2>Produtores / por nota</h2>
+            <div class="producer-table-scroll">
+                <table class="producer-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">#</th>
+                            <th scope="col">Produtor</th>
+                            <th scope="col">Nota</th>
+                            <th scope="col">Empresa emissora</th>
+                            <th scope="col">Município</th>
+                            <th scope="col">Distância (km)</th>
+                            <th scope="col">Peso (kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="produtor">
+                        <tr class="producer-empty-row"><td colspan="7">Carregue os XMLs para ver os produtores.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="process-section panel">
+            <h2>Logs de processo</h2>
+            <ol id="processLogs" class="process-logs" aria-live="polite">
+                <li class="process-log-empty">Nenhum aviso ou erro registrado.</li>
+            </ol>
+        </section>
+
+        <section class="panel action-hub">
+            <h2>Comandos</h2>
+            <label class="check">
+                <input id="autoConfirmar" type="checkbox">
+                <span>Autoconfirmar no Repom</span>
+            </label>
+            <label class="check">
+                <input id="semPedagio" type="checkbox">
+                <span>Sem pedágio</span>
+            </label>
+            <label class="check">
+                <input id="autoConfirmarCte" type="checkbox">
+                <span>Autoconfirmar CTE</span>
+            </label>
+            <label class="check">
+                <input id="autoIniciarCte" type="checkbox">
+                <span>Auto-iniciar CTE após o pedágio</span>
+            </label>
+            <div class="button-row">
+                <button id="btnIniciar" class="primary" type="button" disabled>INICIAR</button>
+                <button id="btnLimpar" class="icon-trash-button" type="button" aria-label="Limpar dados" title="Limpar dados">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"></path>
+                    </svg>
+                </button>
+            </div>
+        </section>
     </main>
 
     <dialog id="menuLateral" class="menu-drawer" aria-labelledby="menuTitulo">

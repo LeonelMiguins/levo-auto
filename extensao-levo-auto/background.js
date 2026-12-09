@@ -9,6 +9,13 @@ chrome.action.onClicked.addListener(async () => {
 });
 
 chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
+    if (mensagem?.tipo === "LEVO_AUTO_LOG_PROCESSO") {
+        registrarLogProcesso(mensagem)
+            .then(() => responder({ ok: true }))
+            .catch((erro) => responder({ ok: false, erro: erro.message || String(erro) }));
+        return true;
+    }
+
     if (mensagem?.tipo === "LEVO_AUTO_NOTIFICACAO_NATIVA") {
         criarNotificacaoNativa(mensagem)
             .then((resultado) => responder(resultado))
@@ -31,6 +38,18 @@ chrome.runtime.onMessage.addListener((mensagem, _remetente, responder) => {
 
     return true;
 });
+
+async function registrarLogProcesso({ nivel, mensagem }) {
+    const chave = STORAGE_KEYS.logsProcesso;
+    const storage = await chrome.storage.local.get(chave);
+    const logs = Array.isArray(storage[chave]) ? storage[chave] : [];
+    logs.push({
+        nivel: ["info", "warning", "error"].includes(nivel) ? nivel : "warning",
+        mensagem: String(mensagem || "").slice(0, 2000),
+        criadoEm: Date.now()
+    });
+    await chrome.storage.local.set({ [chave]: logs.slice(-300) });
+}
 
 async function criarNotificacaoNativa(mensagem) {
     const titulo = String(mensagem.titulo || "LEVO AUTO").trim().slice(0, 100);

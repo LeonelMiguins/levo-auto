@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
     repomLogin: "repomAutoLoginEstado",
     repomPedagioEmitido: "repomPedagioEmitido",
     historicoPedagios: "pedagioAutoHistoricoPedagios",
+    logsProcesso: "levoAutoLogsProcesso",
     simplesCtePendente: "simplesCteAutomacaoPendente",
     modoTestePedagio: "levoAutoModoTestePedagio",
     pedagioTeste: "levoAutoPedagioTeste"
