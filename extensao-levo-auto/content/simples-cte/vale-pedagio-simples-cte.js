@@ -1155,14 +1155,15 @@ async function conferirDadosOperacaoCiot(modal) {
         const aviso = `Divergência de dados do CIOT: ${motivos.join("; ")}`;
         await registrarAvisoCiot(aviso);
         const dadosDivergentes = [!placaOk && "placa", !pesoOk && "peso"].filter(Boolean);
-        const mensagemAviso = `Aviso de CIOT: ${dadosDivergentes.join(" e ")} diverge${dadosDivergentes.length > 1 ? "m" : ""} dos dados do CTE; continuando a automacao.`;
+        const mensagemAviso = dadosDivergentes.length === 1 && dadosDivergentes[0] === "peso"
+            ? "Aviso de CIOT: peso diverge dos dados do CTE; continuando a automacao."
+            : `Aviso de CIOT: ${dadosDivergentes.join(" e ")} ${dadosDivergentes.length > 1 ? "divergem" : "diverge"} dos dados do CTE; continuando a automacao.`;
         const detalhes = {
-            placaEsperada,
-            placaAtual: placaAtualTexto,
-            placaOk,
-            pesoEsperado,
-            pesoAtual: campoPeso?.value || "",
-            pesoOk
+            ...(!placaOk ? { placaEsperada, placaAtual: placaAtualTexto } : {}),
+            ...(!pesoOk ? {
+                pesoEsperado,
+                pesoAtual: campoPeso?.value || ""
+            } : {})
         };
         console.warn(`${mensagemAviso} ${JSON.stringify(detalhes)}`);
         notificarAvisoCiot(`${mensagemAviso} ${aviso}`, "levo-ciot-placa-peso-divergente");

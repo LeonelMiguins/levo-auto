@@ -22,19 +22,25 @@ export function instalarProtecaoEmissaoDestinatario() {
     document.addEventListener("click", (event) => {
         const botao = event.target?.closest?.("button, [role='button'], .MuiButtonBase-root");
         const textoBotao = normalizar(botao?.textContent || "");
+        const botaoMdf = String(botao?.id || "").toLowerCase().includes("mdfe");
         const ehBotaoSalvarEmitirCte = botao?.id === "tour-botao-submit" || textoBotao === "SALVAR E EMITIR";
 
-        // O submit do CIOT tambem se chama "Salvar e emitir CIOT"; a protecao
-        // de destinatario deve bloquear apenas a emissao do CTe.
-        if (!ehBotaoSalvarEmitirCte) return;
-        if (destinatarioValido()) return;
+        if (!ehBotaoSalvarEmitirCte || botaoMdf) return;
+
+        const modalCte = encontrarModalConferenciaCteAtivo();
+        if (!modalCte || !modalCte.contains(botao)) return;
+
+        const campoDestinatario = encontrarCampoDestinatario(modalCte);
+        // Se o campo não está neste modal, não bloqueia o clique. A validação
+        // nativa do portal continua responsável pelos campos obrigatórios.
+        if (!campoDestinatario || destinatarioValido(modalCte)) return;
 
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
         console.error("Emissao do CTe bloqueada: o campo Destinatario esta vazio ou como DIVERSOS. " + JSON.stringify({
-            destinatario: obterTextoCampo(encontrarCampoDestinatario()),
-            campoEncontrado: Boolean(encontrarCampoDestinatario())
+            destinatario: obterTextoCampo(campoDestinatario),
+            campoEncontrado: true
         }));
     }, true);
 }
@@ -1273,6 +1279,15 @@ function modalConfiraDadosCteEstaAtivo(modal) {
     );
 }
 
+function encontrarModalConferenciaCteAtivo() {
+    return Array.from(document.querySelectorAll(
+        "[role='dialog'], [aria-modal='true'], .MuiDialog-root, .MuiDialog-paper, form"
+    ))
+        .filter(isVisivel)
+        .filter(modalConfiraDadosCteEstaAtivo)
+        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length)[0] || null;
+}
+
 function obterNomesProdutoresXml(pendente) {
     const nomes = [];
     const nfs = Array.isArray(pendente.servico?.nfs) ? pendente.servico.nfs : [];
@@ -1770,19 +1785,23 @@ async function aguardarBotaoSalvarEmitirCte(timeout) {
 }
 
 function encontrarBotaoSalvarEmitirCte() {
-    const botaoDoTour = document.querySelector("#tour-botao-submit");
+    const botaoDoTour = Array.from(document.querySelectorAll("#tour-botao-submit"))
+        .filter(isVisivel)
+        .find((botao) => !botao.disabled && botao.getAttribute("aria-disabled") !== "true");
 
-    if (botaoDoTour && isVisivel(botaoDoTour)) {
-        return botaoDoTour;
-    }
+    if (botaoDoTour) return botaoDoTour;
 
-    const porTesteId = document.querySelector("[data-testid='/cte--modal-Adicione mais informações ao CTe--button-salvarEmitir']");
+    const porTesteId = Array.from(document.querySelectorAll("[data-testid='/cte--modal-Adicione mais informações ao CTe--button-salvarEmitir']"))
+        .filter(isVisivel)
+        .find((botao) => !botao.disabled && botao.getAttribute("aria-disabled") !== "true");
 
-    if (porTesteId && isVisivel(porTesteId)) {
-        return porTesteId;
-    }
+    if (porTesteId) return porTesteId;
 
-    return encontrarBotaoPorTextos(["SALVAR E EMITIR"]);
+    return Array.from(document.querySelectorAll("button[type='submit'], button, [role='button']"))
+        .filter(isVisivel)
+        .filter((botao) => !botao.disabled && botao.getAttribute("aria-disabled") !== "true")
+        .filter((botao) => !String(botao.id || "").toLowerCase().includes("mdfe"))
+        .find((botao) => normalizar(botao.textContent) === "SALVAR E EMITIR") || null;
 }
 
 async function aguardarBotaoCalculadoraFrete(timeout) {
@@ -2889,8 +2908,8 @@ function encontrarCampoTomadorPorRotulo() {
     return input && isVisivel(input) ? input : null;
 }
 
-function encontrarCampoDestinatario() {
-    const rotulos = Array.from(document.querySelectorAll(
+function encontrarCampoDestinatario(escopo = document) {
+    const rotulos = Array.from(escopo.querySelectorAll(
         "label, .MuiFormLabel-root, .MuiTypography-root, span"
     ))
         .filter(isVisivel)
@@ -2905,7 +2924,7 @@ function encontrarCampoDestinatario() {
     if (!rotulo) return null;
 
     const idCampo = rotulo.getAttribute("for");
-    const campoPorId = idCampo ? document.getElementById(idCampo) : null;
+    const campoPorId = idCampo ? escopo.querySelector(`#${CSS.escape(idCampo)}`) : null;
 
     if (campoPorId && isVisivel(campoPorId)) return campoPorId;
 
@@ -2922,8 +2941,8 @@ function encontrarCampoDestinatario() {
     return null;
 }
 
-function destinatarioValido() {
-    const campo = encontrarCampoDestinatario();
+function destinatarioValido(escopo = document) {
+    const campo = encontrarCampoDestinatario(escopo);
     const valor = obterTextoCampo(campo);
     const nomesEsperados = window.__levoAutoNomesDestinatario || [];
 
