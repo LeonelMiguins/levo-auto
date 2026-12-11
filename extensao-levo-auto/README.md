@@ -65,10 +65,19 @@ cópia.
 | `app/` | Interface e serviços locais, incluindo XML, dados, sessão e lançadores. |
 | `automation/` | Engine e roteiros automatizados. |
 | `content/repom/` | Integração com páginas e estado do REPOM. |
-| `content/simples-cte/` | Integração e etapas do fluxo de CT-e. |
+| `content/simples-cte/cte/` | Orquestração do CTe e fluxos de frete/emissão. |
+| `content/simples-cte/pedagio/` | Integração da tela de viagem com Vale-Pedágio. |
+| `content/simples-cte/ciot/` | Etapas do fluxo CIOT. |
+| `content/simples-cte/portal/` | Seletores de modal/campos específicos do Simples CTe. |
+| `content/simples-cte/*.js`, `content/simples-cte/flows/` | Pontos de entrada compatíveis que encaminham para os módulos por domínio. |
 | `shared/` | Constantes, empresas e funções utilitárias comuns. |
 | `data/` | Cadastros locais consumidos pela extensão. |
 | `background.js`, `content.js` | Service worker e roteamento dos scripts de conteúdo. |
+
+Os arquivos de entrada antigos foram mantidos como fachadas de compatibilidade.
+Assim, as rotas do `manifest.json`, integrações já existentes e o contrato de
+armazenamento continuam estáveis enquanto a implementação passa para os módulos
+por domínio.
 
 ## Observações
 

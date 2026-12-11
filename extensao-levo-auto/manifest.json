@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LEVO AUTO",
-  "version": "4.8",
-  "description": "Extensão de automação do SIMPLES CTE / REPOM",
+  "version": "5.0",
+  "description": "Extensão de automação do SIMPLES CTE / REPOM - criada por LEONEL MIGUINS - leomiguins@gmail.com",
 
   "permissions": [
     "activeTab",
@@ -63,6 +63,11 @@
         "content/repom/*.js",
         "content/simples-cte/*.js",
         "content/simples-cte/flows/*.js",
+        "content/simples-cte/cte/*.js",
+        "content/simples-cte/cte/flows/*.js",
+        "content/simples-cte/pedagio/*.js",
+        "content/simples-cte/ciot/*.js",
+        "content/simples-cte/portal/*.js",
         "shared/*.js",
         "data/*.json"
       ],

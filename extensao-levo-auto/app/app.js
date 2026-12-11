@@ -363,6 +363,9 @@ async function fazerCte() {
 
     await salvarServicoAtual(servico);
     await salvarSimplesCtePendente(servico, semPedagio ? null : pedagio, sessao);
+    console.info(servico.modoCteSimplificado
+        ? "Modo de emissao selecionado: CTe simplificado para notas de produtores diferentes."
+        : "Modo de emissao selecionado: CTe normal para notas do mesmo produtor.");
     console.info(`CTe iniciado para ${servico.caminhao.transportadora}.`);
 
     const aba = await abrirOuReutilizarAbaSimplesCte();
@@ -795,13 +798,53 @@ function prepararServicoParaCte(servico) {
         buscarCaminhao(servico.codigo || servico.placa || servico.caminhao?.placa || campos.placa.value);
     const grupos = Array.isArray(servico.gruposProdutores) ? servico.gruposProdutores : [];
     const grupo = obterGrupoSelecionado(servico);
+    const modoCteSimplificado = grupos.length > 1;
     const servicoComCaminhao = {
         ...servico,
         codigo: caminhao?.placa || servico.codigo,
-        caminhao
+        caminhao,
+        modoCteSimplificado
     };
 
     if (!grupo || !grupos.length) return servicoComCaminhao;
+
+    if (modoCteSimplificado) {
+        const destino = servico.destinoPedagio || {};
+        const grupoSimplificado = {
+            id: "cte-simplificado",
+            produtor: grupos.map((item) => item.produtor).filter(Boolean).join(" / "),
+            emitente: servico.resumo?.emitente || "",
+            cidade: destino.municipio || servico.cidade || "",
+            municipio: `${destino.municipio || servico.cidade || ""}${destino.uf ? `/${destino.uf}` : ""}`,
+            uf: destino.uf || "",
+            notas: grupos.flatMap((item) => item.notas || []),
+            chavesAcesso: grupos.flatMap((item) => item.chavesAcesso || []),
+            arquivosXml: grupos.flatMap((item) => item.arquivosXml || []),
+            pesoTotal: grupos.reduce((total, item) => total + Number(item.pesoTotal || 0), 0),
+            valorTotal: grupos.reduce((total, item) => total + Number(item.valorTotal || 0), 0),
+            distanciaPagamento: destino.distancia ?? grupos.reduce((maior, item) =>
+                Number(item.distanciaPagamento || 0) > Number(maior || 0) ? item.distanciaPagamento : maior, 0)
+        };
+
+        return {
+            ...servicoComCaminhao,
+            distanciaPagamento: grupoSimplificado.distanciaPagamento,
+            kmPagamento: grupoSimplificado.distanciaPagamento,
+            gruposCte: grupos.map(semNfsInternasGrupo),
+            grupoCte: semNfsInternasGrupo(grupoSimplificado),
+            indiceGrupoCteAtual: 0,
+            resumo: {
+                ...servico.resumo,
+                produtor: grupoSimplificado.produtor,
+                municipio: grupoSimplificado.municipio,
+                notas: grupoSimplificado.notas,
+                pesoTotal: grupoSimplificado.pesoTotal,
+                valorTotal: grupoSimplificado.valorTotal,
+                distanciaPagamento: grupoSimplificado.distanciaPagamento,
+                kmPagamento: grupoSimplificado.distanciaPagamento
+            }
+        };
+    }
 
     return {
         ...servicoComCaminhao,

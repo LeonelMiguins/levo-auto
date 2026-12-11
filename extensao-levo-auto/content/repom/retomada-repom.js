@@ -1,4 +1,4 @@
-import { executarRoteiroAuto } from "../../automation/repom-etapa-01.js";
+import { executarRoteiroAuto } from "../../automation/repom/etapa-01-roteiro.js";
 import { REPOM_LOGIN_TEMPO_MAX_MS, STORAGE_KEYS, URLS } from "../../shared/constants.js";
 import { isPaginaAutomacaoRepom, isPaginaErroRepom, isPaginaLoginRepom } from "./paginas-repom.js";
 import { obterAutomacaoPendente } from "./storage-repom.js";

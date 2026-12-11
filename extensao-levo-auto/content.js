@@ -29,7 +29,7 @@
     }
 
     const { abrirModal } = await import(chrome.runtime.getURL("ui/modal.js"));
-    const { executarRoteiroAuto } = await import(chrome.runtime.getURL("automation/repom-etapa-01.js"));
+    const { executarRoteiroAuto } = await import(chrome.runtime.getURL("automation/repom/etapa-01-roteiro.js"));
     const { redirecionarErroParaLogin } = await import(chrome.runtime.getURL("content/repom/erro-repom.js"));
     const { executarAutoLoginRepom } = await import(chrome.runtime.getURL("content/repom/login-repom.js"));
     const { capturarPedagioEmitido } = await import(chrome.runtime.getURL("content/repom/pedagio-emitido-repom.js"));
