@@ -1322,12 +1322,7 @@ async function validarDestinatarioDoXml(pendente, modalConferencia) {
 }
 
 async function configurarModoCteSimplificado(modal, simplificado) {
-    const rotulo = Array.from(modal?.querySelectorAll("label, span, p, div") || [])
-        .filter(isVisivel)
-        .filter((elemento) => normalizar(elemento.textContent).includes("SIMPLIFICADO"))
-        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length)[0];
-    const checkbox = rotulo?.querySelector("input[type='checkbox']") ||
-        (rotulo ? encontrarCheckboxProximoAoRotulo(modal, rotulo) : null);
+    const checkbox = encontrarCheckboxModoCteSimplificado(modal);
 
     if (!checkbox) {
         if (!simplificado) return true;
@@ -1339,7 +1334,10 @@ async function configurarModoCteSimplificado(modal, simplificado) {
 
     if (checkbox.checked !== simplificado) {
         await clicarCheckbox(checkbox);
-        await sleep(200);
+        const inicio = Date.now();
+        while (checkbox.checked !== simplificado && Date.now() - inicio < 1500) {
+            await sleep(100);
+        }
     }
 
     if (checkbox.checked !== simplificado) {
@@ -1351,6 +1349,56 @@ async function configurarModoCteSimplificado(modal, simplificado) {
     }
 
     return true;
+}
+
+function encontrarCheckboxModoCteSimplificado(modal) {
+    if (!modal) return null;
+
+    const checkboxes = Array.from(modal.querySelectorAll("input[type='checkbox']"));
+    const rotulos = Array.from(modal.querySelectorAll("label, span, p, div"))
+        .filter(isVisivel)
+        .filter((elemento) => normalizar(elemento.textContent).includes("SIMPLIFICADO"))
+        .sort((a, b) => textoLimpo(a.textContent).length - textoLimpo(b.textContent).length);
+
+    for (const rotulo of rotulos) {
+        const checkboxInterno = rotulo.querySelector("input[type='checkbox']");
+        if (checkboxInterno) return checkboxInterno;
+
+        const label = rotulo.closest("label");
+        const checkboxNoLabel = label?.querySelector("input[type='checkbox']");
+        if (checkboxNoLabel) return checkboxNoLabel;
+
+        const idRotulo = rotulo.id;
+        if (idRotulo) {
+            const checkboxRotulado = checkboxes.find((checkbox) =>
+                (checkbox.getAttribute("aria-labelledby") || "").split(/\s+/).includes(idRotulo)
+            );
+            if (checkboxRotulado) return checkboxRotulado;
+        }
+
+        // Em versões recentes do Simples CTE, o texto e o input MUI ficam
+        // em elementos irmãos, sem estarem dentro do mesmo label.
+        let bloco = rotulo;
+        while (bloco && bloco !== modal) {
+            const checkboxesDoBloco = Array.from(bloco.querySelectorAll("input[type='checkbox']"));
+            if (checkboxesDoBloco.length === 1) return checkboxesDoBloco[0];
+            bloco = bloco.parentElement;
+        }
+
+        const checkboxProximo = encontrarCheckboxProximoAoRotulo(modal, rotulo);
+        if (checkboxProximo) return checkboxProximo;
+    }
+
+    // O modal de documentos pode conter apenas o controle do modo simplificado,
+    // cujo rótulo é renderizado fora do wrapper do input.
+    if (
+        checkboxes.length === 1 &&
+        normalizar(modal.innerText || modal.textContent || "").includes("SIMPLIFICADO")
+    ) {
+        return checkboxes[0];
+    }
+
+    return null;
 }
 
 async function selecionarCidadesCteSimplificado(pendente, modal) {

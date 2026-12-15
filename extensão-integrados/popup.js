@@ -63,7 +63,7 @@ function displayResults(results) {
   results.forEach(produtor => {
     const nome = escapeHtml(nomeCompletoProdutor(produtor));
     const municipio = escapeHtml(produtor.municipio || 'Cidade não informada');
-    const distancia = produtor.distancia ?? '';
+    const distancia = produtor.kmPagamento ?? ''; // atualizado
     const coordenadas = produtor.coordenadas || '';
 
     html += `
