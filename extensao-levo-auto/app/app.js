@@ -6,6 +6,7 @@ import { normalizar } from "../shared/text.js";
 import { carregarJson, carregarUsuarios, normalizarUsuarios } from "./services/data-service.js";
 import { abrirOuReutilizarAbaSimplesCte } from "./services/cte-launcher.js";
 import { buscarProdutorKm as buscarProdutorKmNaBase } from "./services/produtores-service.js";
+import { validarRegrasCteSimplificado } from "./services/cte-simplificado-validation.js";
 import { abrirOuReutilizarAbaRepom } from "./services/repom-launcher.js";
 import { criarSessao, limparSessao, obterSessaoValida, salvarSessao } from "./services/session-service.js";
 import { montarServico, montarServicoManual } from "./services/servico-service.js";
@@ -41,6 +42,8 @@ const campos = {
     autoConfirmar: $("#autoConfirmar"),
     autoConfirmarCte: $("#autoConfirmarCte"),
     autoIniciarCte: $("#autoIniciarCte"),
+    autoImprimirCte: $("#autoImprimirCte"),
+    modoCteSimplificado: $("#modoCteSimplificado"),
     semPedagio: $("#semPedagio")
 };
 
@@ -98,6 +101,8 @@ async function iniciar() {
     campos.quantidade.addEventListener("input", atualizarBotaoIniciar);
     campos.autoConfirmarCte.addEventListener("change", salvarOpcoesAutomacao);
     campos.autoIniciarCte.addEventListener("change", salvarOpcoesAutomacao);
+    campos.autoImprimirCte.addEventListener("change", salvarOpcoesAutomacao);
+    campos.modoCteSimplificado.addEventListener("change", alterarModoCteSimplificado);
     campos.semPedagio.addEventListener("change", alternarSemPedagio);
     $("#btnIniciar").addEventListener("click", iniciarProcesso);
     $("#btnLimpar").addEventListener("click", limparTudo);
@@ -218,6 +223,10 @@ async function importarXmls(event) {
         aplicarServicoNaTela(servico);
         await salvarServicoAtual(servico);
 
+        if (servico.gruposProdutores.length > 1 && !servico.modoCteSimplificado) {
+            registrarBloqueiosCteSimplificado(validarRegrasCteSimplificado(estado.nfs));
+        }
+
         try {
             await atualizarLogsProcesso();
         } catch (error) {
@@ -249,6 +258,10 @@ function aplicarServicoNaTela(servico) {
     campos.autoConfirmar.checked = Boolean(servico.autoConfirmar ?? servico.autoImprimir);
     campos.autoConfirmarCte.checked = podeAutoconfirmarCte() && Boolean(servico.autoConfirmarCte);
     campos.autoIniciarCte.checked = podeUsarRecursosAdministrador() && Boolean(servico.autoIniciarCte);
+    campos.autoImprimirCte.checked = Boolean(servico.autoImprimirCte);
+    campos.modoCteSimplificado.checked = Boolean(
+        servico.modoCteSimplificado ?? (servico.gruposProdutores?.length > 1)
+    );
     campos.semPedagio.checked = Boolean(servico.semPedagio);
     atualizarOpcaoAutoconfirmarRepom();
 
@@ -343,6 +356,17 @@ async function fazerCte() {
         criarContextoServico()
     );
     const servico = prepararServicoParaCte(servicoAtualizado);
+    if (servico?.modoCteSimplificado) {
+        const validacaoSimplificado = validarRegrasCteSimplificado(servico.nfs || estado.nfs);
+        if (!validacaoSimplificado.valido) {
+            registrarBloqueiosCteSimplificado(validacaoSimplificado);
+            campos.modoCteSimplificado.checked = false;
+            await salvarServicoAtual({ ...servico, modoCteSimplificado: false });
+            setStatus("CTe simplificado bloqueado: os XMLs não atendem às regras do portal.", "error");
+            await atualizarLogsProcesso();
+            return;
+        }
+    }
     const semPedagio = Boolean(servico?.semPedagio || campos.semPedagio.checked);
 
     if (!semPedagio && (!pedagio?.numeroPedagio || !pedagio?.numeroMeioPagamento || !pedagio?.valor || !pedagio?.empresa)) {
@@ -378,6 +402,35 @@ async function fazerCte() {
 
     setStatus(`Simples CTE ${acao}. Buscando empresa: ${servico.caminhao.transportadora}.`, "ok");
     await atualizarLogsProcesso();
+}
+
+async function alterarModoCteSimplificado() {
+    if (!campos.modoCteSimplificado.checked) {
+        await salvarOpcoesAutomacao();
+        return;
+    }
+
+    const servico = await obterServicoAtual();
+    const nfs = estado.nfs.length ? estado.nfs : servico?.nfs || [];
+    const validacao = validarRegrasCteSimplificado(nfs);
+    if (!validacao.valido) {
+        campos.modoCteSimplificado.checked = false;
+        if (servico) {
+            await salvarServicoAtual({ ...servico, modoCteSimplificado: false });
+        }
+        registrarBloqueiosCteSimplificado(validacao);
+        setStatus("CTe simplificado indisponível: os XMLs não atendem às regras do portal.", "error");
+        await atualizarLogsProcesso();
+        return;
+    }
+
+    await salvarOpcoesAutomacao();
+}
+
+function registrarBloqueiosCteSimplificado(validacao) {
+    for (const motivo of validacao.motivos || []) {
+        console.warn(`CTe simplificado indisponível: ${motivo}`);
+    }
 }
 
 async function limparTudo() {
@@ -419,6 +472,8 @@ function obterValoresTela() {
         autoConfirmar: campos.autoConfirmar.checked,
         autoConfirmarCte: podeAutoconfirmarCte() && campos.autoConfirmarCte.checked,
         autoIniciarCte: podeUsarRecursosAdministrador() && campos.autoIniciarCte.checked,
+        autoImprimirCte: campos.autoImprimirCte.checked,
+        modoCteSimplificado: campos.modoCteSimplificado.checked,
         semPedagio: campos.semPedagio.checked
     };
 }
@@ -428,6 +483,8 @@ function criarContextoServico() {
         autoConfirmar: campos.autoConfirmar.checked,
         autoConfirmarCte: podeAutoconfirmarCte() && campos.autoConfirmarCte.checked,
         autoIniciarCte: podeUsarRecursosAdministrador() && campos.autoIniciarCte.checked,
+        autoImprimirCte: campos.autoImprimirCte.checked,
+        modoCteSimplificado: campos.modoCteSimplificado.checked,
         semPedagio: campos.semPedagio.checked,
         buscarCaminhao,
         buscarProdutorKm
@@ -569,7 +626,9 @@ async function salvarOpcoesAutomacao() {
             semPedagio: campos.semPedagio.checked,
             autoConfirmar: campos.autoConfirmar.checked,
             autoConfirmarCte: podeAutoconfirmarCte() && campos.autoConfirmarCte.checked,
-            autoIniciarCte: podeUsarRecursosAdministrador() && campos.autoIniciarCte.checked
+            autoIniciarCte: podeUsarRecursosAdministrador() && campos.autoIniciarCte.checked,
+            autoImprimirCte: campos.autoImprimirCte.checked,
+            modoCteSimplificado: campos.modoCteSimplificado.checked
         });
     }
 }
@@ -798,7 +857,7 @@ function prepararServicoParaCte(servico) {
         buscarCaminhao(servico.codigo || servico.placa || servico.caminhao?.placa || campos.placa.value);
     const grupos = Array.isArray(servico.gruposProdutores) ? servico.gruposProdutores : [];
     const grupo = obterGrupoSelecionado(servico);
-    const modoCteSimplificado = grupos.length > 1;
+    const modoCteSimplificado = Boolean(servico.modoCteSimplificado ?? (grupos.length > 1));
     const servicoComCaminhao = {
         ...servico,
         codigo: caminhao?.placa || servico.codigo,

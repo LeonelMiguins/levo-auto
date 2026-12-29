@@ -1853,6 +1853,9 @@ async function preencherCalculadoraFrete(pendente) {
             });
             return ok;
         },
+        obterValorCalculado: () => pendente.servico?.autoImprimirCte
+            ? aguardarValorCteCalculado(TIMEOUT_CTE_MS)
+            : null,
         async confirmar() {
             const ok = await clicarConfirmarFreteCalculado();
             if (!ok) console.warn("Botao Confirmar nao encontrado apos calcular frete.", {
@@ -1873,7 +1876,7 @@ async function preencherCalculadoraFrete(pendente) {
     });
 
     if (!resultadoFrete.ok) return false;
-    const { distanciaFrete } = resultadoFrete;
+    const { distanciaFrete, valorCteEsperado } = resultadoFrete;
 
     await chrome.storage.local.set({
         [STORAGE_KEYS.simplesCtePendente]: {
@@ -1881,6 +1884,7 @@ async function preencherCalculadoraFrete(pendente) {
             etapa: "informacoes_adicionais_preenchidas",
             atualizadoEm: Date.now(),
             distanciaFrete,
+            valorCteEsperado,
             erroFrete: false,
             erroKm: ""
         }
@@ -1892,6 +1896,7 @@ async function preencherCalculadoraFrete(pendente) {
         ...pendente,
         etapa: "informacoes_adicionais_preenchidas",
         distanciaFrete,
+        valorCteEsperado,
         erroFrete: false,
         erroKm: ""
     });
@@ -2006,7 +2011,155 @@ async function registrarConclusaoCte(pendente, autoConfirmado) {
         mensagem: resumoConclusao,
         id: `levo-cte-emitido-${atualizado.criadoEm || Date.now()}`
     });
+    if (autoConfirmado && atualizado.servico?.autoConfirmarCte && atualizado.servico?.autoImprimirCte) {
+        void imprimirCteCorrespondente(atualizado);
+    }
     return true;
+}
+
+async function imprimirCteCorrespondente(pendente) {
+    if (window.__levoAutoImpressaoCteEmAndamento) return;
+    window.__levoAutoImpressaoCteEmAndamento = true;
+
+    try {
+        const inicio = Date.now();
+        let correspondencias = [];
+        while (Date.now() - inicio < 60000) {
+            correspondencias = encontrarLinhasCteCorrespondentes(pendente);
+            if (correspondencias.length === 1) break;
+            if (correspondencias.length > 1) {
+                console.warn("Impressao automatica cancelada: mais de uma linha corresponde aos dados do CTe.", {
+                    quantidade: correspondencias.length,
+                    criterio: obterCriterioImpressaoCte(pendente)
+                });
+                return;
+            }
+            await sleep(500);
+        }
+
+        if (correspondencias.length !== 1) {
+            console.warn("Impressao automatica cancelada: nenhuma linha correspondente do CTe foi encontrada.", {
+                criterio: obterCriterioImpressaoCte(pendente)
+            });
+            return;
+        }
+
+        const linha = correspondencias[0];
+        const botaoAcoes = linha.querySelector('[data-field="actions"] button[aria-label="more"]');
+        if (!botaoAcoes || !isVisivel(botaoAcoes)) {
+            console.warn("Impressao automatica cancelada: menu de acoes nao encontrado na linha validada.");
+            return;
+        }
+
+        await clicarElemento(botaoAcoes);
+        let itemImprimir = null;
+        const inicioMenu = Date.now();
+        while (Date.now() - inicioMenu < 5000) {
+            itemImprimir = Array.from(document.querySelectorAll('[role="menuitem"]'))
+                .find((item) => isVisivel(item) && normalizar(item.textContent) === "IMPRIMIR CTE");
+            if (itemImprimir) break;
+            await sleep(150);
+        }
+        if (!itemImprimir) {
+            console.warn("Impressao automatica cancelada: opcao Imprimir CTe nao apareceu no menu.");
+            return;
+        }
+
+        await clicarElemento(itemImprimir);
+        console.info("Imprimir CTe clicado para a linha validada.", lerDadosLinhaCte(linha));
+    } finally {
+        window.__levoAutoImpressaoCteEmAndamento = false;
+    }
+}
+
+function encontrarLinhasCteCorrespondentes(pendente) {
+    const criterio = obterCriterioImpressaoCte(pendente);
+    if (!criterio.transportadora || !criterio.destino || !Number.isInteger(criterio.valorCteEsperado)) return [];
+    return Array.from(document.querySelectorAll('[role="row"][data-id]')).filter((linha) => {
+        const dados = lerDadosLinhaCte(linha);
+        if (!dados.numero || !dados.tipo || !dados.tomador || !dados.rota) return false;
+        if (normalizar(dados.tipo) !== criterio.tipo) return false;
+        if (!normalizar(dados.tomador).includes(criterio.transportadora)) return false;
+        if (!normalizar(dados.rota).includes(criterio.destino)) return false;
+        return valorMonetarioEmCentavos(dados.valor) === criterio.valorCteEsperado;
+    });
+}
+
+function lerDadosLinhaCte(linha) {
+    const obter = (...campos) => {
+        for (const campo of campos) {
+            const texto = textoLimpo(linha.querySelector(`[data-field="${campo}"]`)?.textContent);
+            if (texto) return texto;
+        }
+        return "";
+    };
+    return {
+        numero: obter("numero"),
+        tipo: obter("tipo"),
+        tomador: obter("nome_tomador", "tomador"),
+        rota: obter("origem_destino"),
+        valor: obter("prest_valor_total")
+    };
+}
+
+function obterCriterioImpressaoCte(pendente) {
+    const servico = pendente.servico || {};
+    const transportadora = normalizar(servico.caminhao?.transportadora || pendente.transportadora || "");
+    const destinoBase = obterGrupoCteAtual(pendente)?.cidade || servico.cidade || "";
+    const destino = normalizar(String(destinoBase).split("/")[0]);
+    return {
+        tipo: servico.modoCteSimplificado ? "SIMPLIFICADO" : "NORMAL",
+        transportadora,
+        destino,
+        valorCteEsperado: Number.isInteger(pendente.valorCteEsperado)
+            ? pendente.valorCteEsperado
+            : valorMonetarioEmCentavos(pendente.valorCteEsperado)
+    };
+}
+
+async function aguardarValorCteCalculado(timeout) {
+    const inicio = Date.now();
+    while (Date.now() - inicio < timeout) {
+        const modal = obterModalCalculadoraFrete();
+        const valor = extrairValorCteCalculado(modal);
+        if (Number.isInteger(valor)) return valor;
+        await sleep(150);
+    }
+    console.warn("Valor esperado do CTe nao foi identificado no resultado da calculadora; a impressao automatica sera bloqueada.");
+    return null;
+}
+
+function extrairValorCteCalculado(modal) {
+    if (!modal) return null;
+    const rotulosAceitos = [
+        "VALOR TOTAL DA PRESTACAO", "VALOR TOTAL DO FRETE", "VALOR TOTAL DO SERVICO",
+        "VALOR DA PRESTACAO", "VALOR DO FRETE", "VALOR DO SERVICO", "VALOR DO CTE"
+    ];
+    const elementos = Array.from(modal.querySelectorAll("label, span, p, div, td, strong"))
+        .filter(isVisivel)
+        .map((elemento) => ({ elemento, texto: textoLimpo(elemento.textContent) }))
+        .filter(({ texto }) => texto.length <= 180 && rotulosAceitos.some((rotulo) => normalizar(texto).includes(rotulo)));
+
+    for (const { elemento, texto } of elementos.sort((a, b) => a.texto.length - b.texto.length)) {
+        const centavos = valorMonetarioEmCentavos(texto);
+        if (Number.isInteger(centavos)) return centavos;
+        const proximo = elemento.nextElementSibling;
+        const valorProximo = valorMonetarioEmCentavos(textoLimpo(proximo?.textContent));
+        if (Number.isInteger(valorProximo)) return valorProximo;
+        const pai = elemento.parentElement;
+        const valorPai = valorMonetarioEmCentavos(textoLimpo(pai?.textContent));
+        if (Number.isInteger(valorPai) && textoLimpo(pai?.textContent).length <= 180) return valorPai;
+    }
+    return null;
+}
+
+function valorMonetarioEmCentavos(valor) {
+    if (typeof valor === "number") return Number.isFinite(valor) ? Math.round(valor) : null;
+    const texto = String(valor ?? "").replace(/\u00a0/g, " ");
+    const correspondencias = [...texto.matchAll(/(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2})/g)];
+    if (correspondencias.length !== 1) return null;
+    const numero = Number(correspondencias[0][1].replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(numero) ? Math.round(numero * 100) : null;
 }
 
 function obterResumoConclusaoCte(pendente) {

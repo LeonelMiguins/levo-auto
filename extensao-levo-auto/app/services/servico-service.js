@@ -1,4 +1,5 @@
 import { normalizar } from "../../shared/text.js";
+import { validarRegrasCteSimplificado } from "./cte-simplificado-validation.js";
 
 export function montarServico(nfs, contexto) {
     if (!nfs.length) {
@@ -24,6 +25,8 @@ export function montarServico(nfs, contexto) {
         autoConfirmar: contexto.autoConfirmar,
         autoConfirmarCte: contexto.autoConfirmarCte,
         autoIniciarCte: contexto.autoIniciarCte,
+        autoImprimirCte: contexto.autoImprimirCte,
+        modoCteSimplificado: gruposProdutores.length > 1 && validarRegrasCteSimplificado(nfs).valido,
         semPedagio: contexto.semPedagio,
         caminhao,
         produtorKm,
@@ -71,6 +74,8 @@ export function montarServicoManual(base = {}, valores, contexto) {
         autoConfirmar: valores.autoConfirmar,
         autoConfirmarCte: valores.autoConfirmarCte,
         autoIniciarCte: valores.autoIniciarCte,
+        autoImprimirCte: valores.autoImprimirCte,
+        modoCteSimplificado: Boolean(valores.modoCteSimplificado),
         semPedagio: valores.semPedagio,
         caminhao,
         produtorKm,
